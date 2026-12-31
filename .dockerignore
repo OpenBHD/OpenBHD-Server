@@ -9,3 +9,10 @@ host/**
 !host/build.sh
 !host/main.cpp
 !host/admin.hpp
+!Dockerfile.build
+!console.py
+!rotation_ui.py
+!ADMIN.md
+!README.md
+!test_control.py
+!test_rotation.py

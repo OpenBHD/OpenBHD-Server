@@ -6,6 +6,12 @@ A dedicated host and desktop console for two to four [OpenBHD](https://github.co
 
 [Co-op console during Marka Breakdown](screenshots/server.webp)
 
+## Docker and nightly builds
+
+[Build with Docker](DOCKER.md) or download a [nightly build](https://github.com/OpenBHD/OpenBHD-Server/actions/workflows/nightly.yml). Sign in to GitHub, open the latest run with a successful **build** job and download the artifact. Extract it and verify the files with `sha256sum -c SHA256SUMS`.
+
+The nightly job checks `master` daily. Changes to the build container or nightly workflow trigger an immediate check. A commit that already built successfully is skipped. Failed builds retry on the next check. Artifacts expire after 14 days.
+
 ## Build
 
 Clone the engine and server side by side. Use Python 3.10 or later with Tk for the desktop console.

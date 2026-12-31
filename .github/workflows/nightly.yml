@@ -1,0 +1,92 @@
+name: Nightly
+on:
+  schedule:
+    - cron: '29 2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - Dockerfile.build
+      - .dockerignore
+      - Dockerfile.build.dockerignore
+      - .github/workflows/nightly.yml
+
+permissions: {}
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      required: ${{ steps.check.outputs.required }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
+        with:
+          disable-sudo-and-containers: true
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443 github.com:443 *.actions.githubusercontent.com:443
+      - id: check
+        name: Check for a successful nightly of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs"
+          count=$(gh api "$endpoint?branch=master&head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')
+          [[ "$count" =~ ^[0-9]+$ ]] || exit 1
+          if [[ "$count" == 0 ]]; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped. A nightly for $GITHUB_SHA already passed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.required == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: Export the build without publishing an image
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 -f Dockerfile.build \
+            --output "type=local,dest=$RUNNER_TEMP/export" .
+      - name: Check and package the export
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/export"
+          test -x linux-x64/OpenBHD-Server/dist/openbhd-host
+          test -s windows-x64/OpenBHD-Server/dist/openbhd-host.exe
+          mkdir "$RUNNER_TEMP/release"
+          tar -czf "$RUNNER_TEMP/release/OpenBHD-Server-Linux-x64.tar.gz" -C linux-x64 OpenBHD-Server
+          (cd windows-x64 && zip -qr "$RUNNER_TEMP/release/OpenBHD-Server-Windows-x64.zip" OpenBHD-Server)
+          cd "$RUNNER_TEMP/release"
+          sha256sum *.tar.gz *.zip > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          echo "Built $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: OpenBHD-Server-nightly-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

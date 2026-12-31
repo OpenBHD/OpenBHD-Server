@@ -1,0 +1,28 @@
+FROM docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS builder
+RUN test "$(dpkg --print-architecture)" = amd64 && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl file g++ \
+       g++-mingw-w64-x86-64-posix make python3 python3-tk \
+    && rm -rf /var/lib/apt/lists/* && install -d -o 10001 -g 10001 /build
+WORKDIR /build
+USER 10001:10001
+ENV HOME=/build
+RUN curl --fail --location --retry 3 --proto '=https' \
+    https://codeload.github.com/OpenBHD/OpenBHD/tar.gz/e8fb7bdfbc1d829f9cf093cfadfa837c21e06835 -o engine.tar.gz \
+    && echo 'cdb0115d74bd31e22a4e4387b1f2e556684fb58591dc91a88f6a7b74f07b69df  engine.tar.gz' | sha256sum -c - \
+    && mkdir engine && tar -xzf engine.tar.gz --strip-components=1 -C engine && rm engine.tar.gz
+COPY host/build.sh host/main.cpp host/admin.hpp ./host/
+ARG JOBS=2
+RUN sh host/build.sh /build/engine /build/export/linux-x64/OpenBHD-Server/dist \
+    && file export/linux-x64/OpenBHD-Server/dist/openbhd-host | grep 'ELF 64-bit.*x86-64'
+RUN CXX=x86_64-w64-mingw32-g++-posix sh host/build.sh /build/engine /build/export/windows-x64/OpenBHD-Server/dist \
+    && file export/windows-x64/OpenBHD-Server/dist/openbhd-host.exe | grep 'PE32+.*x86-64'
+COPY server.py control.py rotation.py console.py rotation_ui.py LICENSE README.md ADMIN.md test_control.py test_rotation.py ./
+RUN python3 -B -m unittest test_control test_rotation \
+    && for target in export/*/OpenBHD-Server; do \
+       cp server.py control.py rotation.py console.py rotation_ui.py LICENSE README.md ADMIN.md "$target" \
+       && cp engine/LICENSE "$target/LICENSE.engine" \
+       && (cd "$target" && python3 -B -c 'import console, rotation_ui' && python3 -B server.py --help) || exit 1; \
+       done
+
+FROM scratch AS bundles
+COPY --from=builder /build/export/ /

@@ -2,6 +2,25 @@
 
 Use rootless Docker Compose or rootless Podman Compose on Linux AMD64 or ARM64. Run commands from the OpenBHD-Server checkout. Match clients to the [engine revision used by this build](https://github.com/OpenBHD/OpenBHD/tree/e8fb7bdfbc1d829f9cf093cfadfa837c21e06835). No game data goes into the image.
 
+## Build desktop bundles
+
+From the server checkout, run this command with Docker Buildx. Use a new output directory. On ARM hosts, use a builder with AMD64 emulation or a remote AMD64 builder.
+
+```sh
+docker buildx build --platform linux/amd64 -f Dockerfile.build --output type=local,dest=out .
+```
+
+The Ubuntu 26.04 builder downloads a checksum-verified engine snapshot, compiles both hosts and runs the Python tests. Set `--build-arg JOBS=4` to use four compiler processes. The final stage exports files without starting a server. No game installation is needed to build.
+
+Copy the appropriate `OpenBHD-Server` folder to the target computer. Install Python 3.10 or newer with Tk for the desktop console. On Ubuntu 26.04, install `python3-tk`. Keep the folder beside `OpenBHD-Launcher` if you use the launcher.
+
+| Bundle | Start the console from the export directory |
+| --- | --- |
+| Linux x64 | `python3 linux-x64/OpenBHD-Server/server.py` |
+| Windows x64 | `py -3 windows-x64\OpenBHD-Server\server.py` |
+
+Select your installed game folder in the console. To run the command line server, append `--headless --game "PATH_TO_GAME"`. See [server administration](ADMIN.md) for settings. The separate `Dockerfile` builds the headless service used by Compose.
+
 ## Choose the game type
 
 Compose defaults to cooperative play. For a four-slot team deathmatch set these variables before starting the service.
