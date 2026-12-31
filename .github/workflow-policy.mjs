@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 
 const writes = new Map([
+  ['nightly.yml/publish', ['contents']],
   ['nightly.yml/attest', ['id-token', 'attestations']],
   ['security.yml/codeql', ['security-events']],
   ['security.yml/scorecard', ['security-events']],
@@ -12,7 +13,8 @@ const writes = new Map([
   ['build.yml/publish', ['contents']],
 ]);
 const guards = new Map([
-  ['nightly.yml/attest', "github.ref == 'refs/heads/master' && github.event_name != 'pull_request'"],
+  ['nightly.yml/publish', "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"],
+  ['nightly.yml/attest', "(github.ref == 'refs/heads/master' && github.event_name != 'pull_request') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))"],
   ['pages.yml/deploy', "github.ref == 'refs/heads/master' && github.event_name != 'pull_request'"],
   ['container.yml/publish', "github.event_name == 'push' && github.repository == 'OpenBHD/OpenBHD-Server'"],
   ['build.yml/publish', "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"],

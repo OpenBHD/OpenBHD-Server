@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
+    tags: ['v*']
     paths:
       - Dockerfile.build
       - .dockerignore
@@ -19,7 +20,7 @@ concurrency:
 
 jobs:
   changes:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -40,6 +41,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+            echo "required=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs"
           count=$(gh api "$endpoint?branch=master&head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')
           [[ "$count" =~ ^[0-9]+$ ]] || exit 1
@@ -78,7 +84,8 @@ jobs:
           test -s windows-x64/OpenBHD-Server/dist/openbhd-host.exe
           mkdir "$RUNNER_TEMP/release"
           tar -czf "$RUNNER_TEMP/release/OpenBHD-Server-Linux-x64.tar.gz" -C linux-x64 OpenBHD-Server
-          (cd windows-x64 && zip -qr "$RUNNER_TEMP/release/OpenBHD-Server-Windows-x64.zip" OpenBHD-Server)
+          (cd linux-x64 && zip -0 -X -D -qr "$RUNNER_TEMP/release/OpenBHD-Server-Linux-x64.zip" OpenBHD-Server)
+          (cd windows-x64 && zip -0 -X -D -qr "$RUNNER_TEMP/release/OpenBHD-Server-Windows-x64.zip" OpenBHD-Server)
           cd "$RUNNER_TEMP/release"
           sha256sum *.tar.gz *.zip > SHA256SUMS
           sha256sum -c SHA256SUMS
@@ -93,7 +100,7 @@ jobs:
 
   attest:
     needs: build
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    if: (github.ref == 'refs/heads/master' && github.event_name != 'pull_request') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-26.04
     timeout-minutes: 8
     permissions:
@@ -115,3 +122,33 @@ jobs:
         with:
           subject-path: 'payload/*'
           create-storage-record: false
+
+  publish:
+    needs: attest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
+        with:
+          disable-sudo-and-containers: true
+          egress-policy: audit
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: OpenBHD-Server-nightly-${{ github.sha }}
+          path: payload
+      - name: Publish verified packages and release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...master" --jq .status)
+          [[ "$status" == identical || "$status" == ahead ]]
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.github/RELEASE.md?ref=$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+          (cd payload && sha256sum -c SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes-file "$RUNNER_TEMP/notes.md" payload/*
