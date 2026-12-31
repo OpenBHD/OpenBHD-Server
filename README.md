@@ -30,6 +30,8 @@ python3 server.py
 
 ## Host a game
 
+See the [administration guide](ADMIN.md) for mission rotation, scheduled restarts, custom packs, tick rates and local round reports.
+
 Choose the game folder, mission and player count. The default address accepts local clients only. For a LAN game, enter your computer's private IPv4 address and allow TCP 17480 from that network. Click **Start server**. All players join with the same client build and game data.
 
 ```bat
@@ -57,7 +59,7 @@ python3 server.py --rcon-key "$HOME/.openbhd-key"
 python3 server.py --rcon-key "$HOME/.openbhd-key" --command status
 ```
 
-Use `ssh -N -L 17481:127.0.0.1:17481 user@server` from another machine with a securely provisioned copy of the key. Commands include `players`, `kick 2`, `ban 192.168.1.70`, `bans`, `unban 192.168.1.70` and `stop`. The control channel accepts no shell commands.
+Use `ssh -N -L 17481:127.0.0.1:17481 user@server` from another machine with a securely provisioned copy of the key. Use `help` for the list of remote commands. The control channel accepts no shell commands.
 
 ## Compatibility and testing
 

@@ -5,6 +5,7 @@ from pathlib import Path
 import queue
 import signal
 import sys
+from rotation import RATES, daily_time, playlist
 from control import Controller, listen, remote
 
 
@@ -17,6 +18,11 @@ def main():
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=17480)
     parser.add_argument("--revive", action="store_true")
+    parser.add_argument("--rotation", default="", help="Ordered comma-separated mission codes")
+    parser.add_argument("--mods", type=Path, help="Directory of trusted local mission packs")
+    parser.add_argument("--mod", default="default", help="Mission pack name")
+    parser.add_argument("--daily", default="off", type=daily_time, help="Daily restart at local HH:MM")
+    parser.add_argument("--rate", type=int, choices=RATES)
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--rcon-key", type=Path)
     parser.add_argument("--rcon-port", type=int, default=17481)
@@ -28,18 +34,21 @@ def main():
         reply = remote(args.rcon_key, args.rcon_port, args.command)
         print(json.dumps(reply, indent=2))
         return int("error" in reply)
+    if args.rotation:
+        args.mission = playlist(args.rotation)[0]
     ctl = Controller(args.state)
     listener = listen(ctl, args.rcon_key, args.rcon_port) if args.rcon_key else None
     try:
         if args.headless:
             signal.signal(signal.SIGTERM, signal.default_int_handler)
-            p = ctl.start(args)
-            while ctl.process or not ctl.events.empty():
+            ctl.start(args)
+            while ctl.active() or not ctl.events.empty():
+                ctl.poll()
                 try:
                     print(json.dumps(ctl.events.get(timeout=.25)), flush=True)
                 except queue.Empty:
                     pass
-            return p.returncode
+            return ctl.exit_code
         from console import Console
         Console(ctl, args).mainloop()
     except KeyboardInterrupt:

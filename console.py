@@ -5,6 +5,8 @@ import queue
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from control import HELP
+from rotation import MISSIONS
+from rotation_ui import Operations
 
 FACE = "#d6d4c9"
 INK = "#1f251e"
@@ -35,7 +37,7 @@ class Console(tk.Tk):
         self.tabs = ttk.Notebook(self)
         self.tabs.pack(fill="both", expand=True, padx=6, pady=(7, 0))
         self.pages = {}
-        for name in ("Console", "Performance", "Statistics", "Bans"):
+        for name in ("Console", "Missions", "Performance", "Statistics", "Rounds", "Bans"):
             page = ttk.Frame(self.tabs, padding=7)
             self.pages[name] = page
             self.tabs.add(page, text=name)
@@ -51,7 +53,7 @@ class Console(tk.Tk):
         ttk.Button(self.left, text="Game folder...", command=self.browse).pack(fill="x")
         ttk.Entry(self.left, textvariable=self.game, width=20).pack(fill="x", pady=(3, 6))
         for key, name, options in (
-            ("mission", "Mission", [f"BH{i:02}" for i in (0,1,2,3,4,6,8,10,11,13,14,15,16,17,18,19,20)] + [f"TS{i:02}" for i in range(1, 12)]),
+            ("mission", "Mission", MISSIONS),
             ("players", "Players", [2, 3, 4]), ("bind", "Bind address", None), ("port", "TCP port", None)):
             ttk.Label(self.left, text=name).pack(anchor="w")
             var = self.fields[key] = tk.StringVar(value=str(getattr(args, key)))
@@ -106,6 +108,7 @@ class Console(tk.Tk):
         self.address.pack(side="left")
         ttk.Button(bans, text="Ban address", command=lambda: self.run("ban " + self.address.get())).pack(side="left")
         ttk.Button(bans, text="Remove selected", command=self.unban).pack(side="right")
+        self.ops = Operations(self)
         self.write("OpenBHD server console ready.")
         self.write("Choose a game folder, then start the server.")
         self.write(HELP)
@@ -124,9 +127,10 @@ class Console(tk.Tk):
                 setattr(self.args, name, var.get())
             self.args.game = self.game.get()
             self.args.revive = self.revive.get()
+            self.ops.prepare(self.args)
             self.ctl.start(self.args)
             self.samples.clear()
-            self.write(f"Loading {self.args.mission} for {self.args.players} players")
+
         except (ValueError, OSError) as exc:
             self.write(str(exc))
 
@@ -178,7 +182,9 @@ class Console(tk.Tk):
                 if not result:
                     self.write("No entries")
                 for row in result:
-                    if isinstance(row, dict):
+                    if isinstance(row, dict) and "ended" in row:
+                        self.write(f"{row['ended']}  {row['mission']}  {row['seconds']} s  {row['result']}")
+                    elif isinstance(row, dict):
                         self.write(f"P{row['id']}  {row['ip']:<15} HP {row['health']:>3}  Ammo {row['ammo']:>3}")
                     else:
                         self.write(row)
@@ -186,6 +192,8 @@ class Console(tk.Tk):
                 self.write(result)
         except (OSError, ValueError) as exc:
             self.write(str(exc))
+            return False
+        return True
 
     def draw(self):
         c = self.chart
@@ -193,7 +201,7 @@ class Console(tk.Tk):
         w, h = c.winfo_width() - 24, c.winfo_height() - 38
         if w < 100 or h < 60:
             return
-        scale = max(40, max(self.samples, default=0))
+        scale = max(40, self.ctl.stats.get("rate", 0), max(self.samples, default=0))
         c.create_text(12, 14, text="Simulation ticks per second     Last 120 reports", fill=LIGHT, anchor="w")
         for i in range(5):
             y = h - (h - 40) * i / 4
@@ -204,12 +212,13 @@ class Console(tk.Tk):
             c.create_line(*points, fill=LIGHT, width=2)
 
     def update_state(self):
-        stats = self.ctl.stats
-        online = self.ctl.process is not None
+        stats = self.ctl.snapshot()
+        online = self.ctl.active()
+        self.ops.update(stats, online)
         self.start_button.configure(state="disabled" if online else "normal")
         self.stop_button.configure(state="normal" if online else "disabled")
         players = stats["players"]
-        self.status.configure(text=f"{stats['state'].title()}     {len(players)} players     "
+        self.status.configure(text=f"{stats['state'].title()}     {stats.get('mission', '')}     {len(players)} players     "
                                    f"{stats.get('tps', 0):.1f} ticks per second     "
                                    f"{stats.get('rejected', 0)} rejected inputs or connections")
         ids = set(self.roster.get_children())
@@ -226,7 +235,8 @@ class Console(tk.Tk):
             self.blocked.delete(0, "end")
             for ip in sorted(self.ctl.bans):
                 self.blocked.insert("end", ip)
-        for k, title in (("state", "Session"), ("tick", "Simulation tick"), ("seconds", "Simulation seconds"),
+        for k, title in (("state", "Session"), ("mission", "Mission"), ("mod", "Mission pack"),
+                         ("rate", "Target ticks per second"), ("result", "Mission outcome"), ("tick", "Simulation tick"), ("seconds", "Simulation seconds"),
                          ("tps", "Ticks per second"), ("rejected", "Rejected inputs or connections")):
             val = stats.get(k, "-")
             values = (title, round(val, 2) if isinstance(val, float) else val)
@@ -236,6 +246,7 @@ class Console(tk.Tk):
                 self.metrics.insert("", "end", iid=k, values=values)
 
     def poll(self):
+        self.ctl.poll()
         for _ in range(64):
             try:
                 item = self.ctl.events.get_nowait()
