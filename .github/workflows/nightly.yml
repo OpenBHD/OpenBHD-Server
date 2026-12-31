@@ -90,3 +90,28 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+  attest:
+    needs: build
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          disable-sudo-and-containers: true
+          egress-policy: audit
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: OpenBHD-Server-nightly-${{ github.sha }}
+          path: payload
+      - name: Sign build provenance for the exact output files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'payload/*'
+          create-storage-record: false

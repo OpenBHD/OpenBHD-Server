@@ -21,6 +21,23 @@ Copy the appropriate `OpenBHD-Server` folder to the target computer. Install Pyt
 
 Select your installed game folder in the console. To run the command line server, append `--headless --game "PATH_TO_GAME"`. See [server administration](ADMIN.md) for settings. The separate `Dockerfile` builds the headless service used by Compose.
 
+## Verify the image index
+
+The container workflow publishes SLSA build provenance for the multi-platform manifest index in GHCR. Sign in to GitHub CLI and authenticate your container client with GHCR. Inspect the desired version and copy the top-level **Digest** including `sha256:`. The architecture entries each have a different digest.
+
+```sh
+docker buildx imagetools inspect ghcr.io/openbhd/openbhd-server:dev
+```
+
+Replace `DIGEST` below with the full index digest. Use [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) to verify the repository, then compare the reported commit and workflow with the expected container build.
+
+```sh
+export SERVER_IMAGE=ghcr.io/openbhd/openbhd-server@DIGEST
+gh attestation verify "oci://$SERVER_IMAGE" --repo OpenBHD/OpenBHD-Server
+```
+
+Stop if verification fails. Keep `SERVER_IMAGE` set in this shell so Compose pulls the same verified index even if the tag moves.
+
 ## Choose the game type
 
 Compose defaults to cooperative play. For a four-slot team deathmatch set these variables before starting the service.

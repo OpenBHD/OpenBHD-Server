@@ -8,11 +8,34 @@ A dedicated host and desktop console for up to 32 [OpenBHD](https://github.com/O
 
 [Co-op console during Marka Breakdown](screenshots/server.webp)
 
+## Features
+
+- Host two to four players in campaign co-op, or up to 32 in deathmatch and team deathmatch. Fill spare slots with bots.
+- Manage players, bans, map rotations and scheduled restarts in the console. Save round reports locally.
+- Run headless with optional loopback RCON, systemd, Docker Compose or [Pterodactyl](https://github.com/OpenBHD/OpenBHD-Pterodactyl).
+- Validate player input and enforce action limits on the host. Use a private network with matching clients.
+
+[Contribute](CONTRIBUTING.md) · [Crash reports](CRASHES.md) · [Report a security issue](SECURITY.md)
+
 ## Docker and nightly builds
 
-[Build with Docker](DOCKER.md) or download a [nightly build](https://github.com/OpenBHD/OpenBHD-Server/actions/workflows/nightly.yml). Sign in to GitHub, open the latest run with a successful **build** job and download the artifact. Extract it and verify the files with `sha256sum -c SHA256SUMS`.
+[Build with Docker](DOCKER.md) or download a [nightly build](https://github.com/OpenBHD/OpenBHD-Server/actions/workflows/nightly.yml). Sign in to GitHub, open the latest run with a successful **build** job and download the artifact.
 
 The nightly job checks `master` daily. Changes to the build container or nightly workflow trigger an immediate check. A commit that already built successfully is skipped. Failed builds retry on the next check. Artifacts expire after 14 days.
+
+### Verify a nightly
+
+Choose a run where **build** and **attest** both succeeded. Extract the outer GitHub artifact ZIP into an empty directory. From there, use the [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) to verify SLSA build provenance for the checksum list and each package you intend to use. The workflow covers individual files inside the download. Leave the packages intact until verification succeeds.
+
+```sh
+gh attestation verify SHA256SUMS --repo OpenBHD/OpenBHD-Server
+gh attestation verify OpenBHD-Server-Linux-x64.tar.gz --repo OpenBHD/OpenBHD-Server
+gh attestation verify OpenBHD-Server-Windows-x64.zip --repo OpenBHD/OpenBHD-Server
+```
+
+Check that the workflow and commit match the run you selected. Stop if verification fails. On Linux, run `sha256sum -c SHA256SUMS` to check the complete set.
+
+For containers, [verify the GHCR image index](DOCKER.md#verify-the-image-index) before deployment.
 
 ## Build
 
@@ -31,9 +54,10 @@ host\build.cmd ..\OpenBHD
 py -3 server.py
 ```
 
-**Linux** requires GCC, Make and Python. Install `python3-tk` for the console.
+**Linux** requires GCC, Make, libcurl and Python. For the console on Ubuntu 26.04, run
 
 ```sh
+sudo apt install g++ make libcurl4-openssl-dev python3-tk
 sh host/build.sh ../OpenBHD
 python3 server.py
 ```
@@ -95,5 +119,9 @@ Use `ssh -N -L 17481:127.0.0.1:17481 user@server` from another machine with a se
 ## Compatibility and testing
 
 [Host checks](host/README.md) cover input validation, action rate limits and short multiplayer simulations. The host owns movement, health and ammunition. These checks cannot detect every cheat. Game traffic is unauthenticated and unencrypted. Original 32-bit clients cannot join. Full campaign parity is still in progress.
+
+## License and legal notice
+
+OpenBHD is an independent community project with no affiliation with or endorsement from the game's rights holders. Game names, trademarks and artwork belong to their respective owners. Supply your own game files and keep them out of contributions.
 
 [MIT license](LICENSE) · [Security](SECURITY.md)

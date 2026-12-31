@@ -17,12 +17,12 @@ jobs:
     steps:
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
-          disable-sudo-and-containers: true
           egress-policy: block
           allowed-endpoints: >
             github.com:443 api.github.com:443 uploads.github.com:443
             codeload.github.com:443 objects.githubusercontent.com:443
             release-assets.githubusercontent.com:443 *.actions.githubusercontent.com:443
+            *.ubuntu.com:80 *.ubuntu.com:443 *.microsoft.com:443
             *.blob.core.windows.net:443 pypi.org:443 files.pythonhosted.org:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +35,8 @@ jobs:
           persist-credentials: false
       - run: python3 -B -m unittest test_control test_rotation
       - run: systemd-analyze verify systemd/*.service systemd/*.timer
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev
+      - run: sh .github/test-crash.sh host server
       - run: sh host/build.sh engine
       - run: g++ -std=c++17 -pthread -Iengine/native host/policy_test.cpp -o dist/policy_test
       - run: dist/policy_test

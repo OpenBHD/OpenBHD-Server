@@ -1,5 +1,6 @@
 #include "bots.hpp"
 #include "sandbox.hpp"
+#include "crash.hpp"
 
 namespace host {
 void stats(const Match &game, const Policy &policy, double seconds, double tps) {
@@ -86,6 +87,8 @@ void serve(Match &game, Policy &policy, const bhd::Terrain &terrain) {
 
 int main(int argc, char **argv) try {
     using namespace host;
+    crash::start();
+    if (argc == 2 && !std::strcmp(argv[1], "--crash-report")) return crash::review();
     require(argc >= 5, "Usage: openbhd-host GAME CODE PLAYERS PORT [--mode coop|dm|tdm] [--arena NAME] "
                        "[--frag-limit N] [--time-limit MINUTES] [--revive] [--bind IP] [--bans FILE] "
                        "[--map FILE.bms] [--rate HZ] [--bots N] [--skill 1..3]");

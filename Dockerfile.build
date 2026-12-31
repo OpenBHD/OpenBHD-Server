@@ -1,6 +1,6 @@
 FROM docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS builder
 RUN test "$(dpkg --print-architecture)" = amd64 && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl file g++ \
+    && apt-get install -y --no-install-recommends ca-certificates curl libcurl4-openssl-dev file g++ \
        g++-mingw-w64-x86-64-posix make python3 python3-tk \
     && rm -rf /var/lib/apt/lists/* && install -d -o 10001 -g 10001 /build
 WORKDIR /build
@@ -10,7 +10,7 @@ RUN curl --fail --location --retry 3 --proto '=https' \
     https://codeload.github.com/OpenBHD/OpenBHD/tar.gz/6d273572835ab00250c7c3a6092933d6fb161547 -o engine.tar.gz \
     && echo '9f18b722742606fa5edf8d2876ef7692fce22ef075c5333f6243fde85de78810  engine.tar.gz' | sha256sum -c - \
     && mkdir engine && tar -xzf engine.tar.gz --strip-components=1 -C engine && rm engine.tar.gz
-COPY host/build.sh host/main.cpp host/admin.hpp host/sandbox.hpp host/bots.hpp ./host/
+COPY host/build.sh host/main.cpp host/admin.hpp host/sandbox.hpp host/crash.hpp host/bots.hpp ./host/
 ARG JOBS=2
 RUN sh host/build.sh /build/engine /build/export/linux-x64/OpenBHD-Server/dist \
     && file export/linux-x64/OpenBHD-Server/dist/openbhd-host | grep 'ELF 64-bit.*x86-64'

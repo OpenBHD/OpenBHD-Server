@@ -1,5 +1,6 @@
 @echo off
 setlocal
+if "%OPENBHD_REPORTS%"=="0" set "CL=/DOPENBHD_NO_REPORTS %CL%"
 if "%~1"=="" exit /b 2
 set "native=%~f1\native"
 call "%~f1\msvc.cmd" || exit /b 1

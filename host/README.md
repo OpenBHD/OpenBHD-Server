@@ -4,7 +4,7 @@ Use the same [OpenBHD](https://github.com/OpenBHD/OpenBHD) checkout for the serv
 
 ## Build and run
 
-Run commands from the server repository root. On Linux install GCC with C++17 support and GNU Make. Replace the example game directory with the location of your own installation.
+Run commands from the server repository root. On Ubuntu 26.04 install `g++`, `make` and `libcurl4-openssl-dev`. Replace the example game directory with the location of your own installation.
 
 ```sh
 sh host/build.sh ../OpenBHD
