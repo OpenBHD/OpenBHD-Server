@@ -8,6 +8,18 @@ import tempfile
 
 MISSIONS = tuple(f"BH{i:02}" for i in (0, 1, 2, 3, 4, 6, 8, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20))
 MISSIONS += tuple(f"TS{i:02}" for i in range(1, 12))
+MODES = {"coop": "Cooperative", "dm": "Deathmatch", "tdm": "Team deathmatch"}
+# Retail multiplayer BMS stems from localres.pff and EXP1.PFF.
+# BH00 is the extra range arena. Reject cross-mode maps before stopping a lobby.
+MAPS = {
+    "coop": MISSIONS,
+    "dm": ("BH00", "DMK_01A", "DMM_01A", "DMM_01E", "DMM_01G", "DMM_01H", "DMM_01K",
+           "DMM_02A", "DMM_03A", "DMP_01A", "DMR_01A", "DMR_02A", "DMR_03A", "DMR_04A", "DMR_05"),
+    "tdm": ("BH00", "TDMK_01A", "TDMK_01B", "TDMM_01A", "TDMM_01B", "TDMM_01E", "TDMM_01F",
+            "TDMM_01G", "TDMM_01H", "TDMM_01K", "TDMM_01L", "TDMM_02A", "TDMM_02B", "TDMM_03A",
+            "TDMM_03B", "TDMP_01A", "TDMP_01B", "TDMR_01A", "TDMR_01B", "TDMR_02A", "TDMR_02B",
+            "TDMR_03A", "TDMR_03B", "TDMR_04A", "TDMR_04B", "TDMR_05A", "TDMR_05B"),
+}
 RATES = (32, 40, 64, 125)
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}")
 
@@ -18,18 +30,18 @@ def daily_time(value):
     return value
 
 
-def mission(code):
+def mission(code, mode="coop"):
     code = code.upper()
-    if code not in MISSIONS:
+    if code not in MAPS.get(mode, ()):
         raise ValueError("Unknown mission code")
     return code
 
 
-def playlist(text):
+def playlist(text, mode="coop"):
     if not text:
         return ()
-    codes = tuple(mission(s.strip()) for s in text.split(","))
-    if len(codes) > len(MISSIONS) or len(set(codes)) != len(codes):
+    codes = tuple(mission(s.strip(), mode) for s in text.split(","))
+    if len(codes) > len(MAPS[mode]) or len(set(codes)) != len(codes):
         raise ValueError("Choose each mission once per rotation")
     return codes
 
@@ -87,7 +99,7 @@ class Reports:
     def __init__(self, directory):
         self.path = directory / "rounds.json"
         self.rows = []
-        if self.path.is_file() and self.path.stat().st_size <= 131072:
+        if self.path.is_file() and self.path.stat().st_size <= 262144:
             try:
                 data = json.loads(self.path.read_text(encoding="utf8"))
                 if isinstance(data, list):
@@ -99,8 +111,13 @@ class Reports:
         if not stats.get("tick"):
             return
         row = dict(ended=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
-                   mission=args.mission, pack=args.mod, players=len(stats["players"]),
+                   mode=getattr(args, "mode", "coop"), mission=args.mission, pack=args.mod, players=len(stats["players"]),
                    seconds=round(stats["seconds"], 1), ticks=stats["tick"],
                    rejected=stats.get("rejected", 0), result=reason)
+        if row["mode"] != "coop":
+            row.update(winner=stats.get("winner", 0), frag_limit=args.frag_limit,
+                       time_limit=args.time_limit, scores=[
+                           {key: player[key] for key in ("id", "team", "frags", "deaths")}
+                           for player in stats["players"]])
         self.rows = self.rows[-99:] + [row]
         save_text(self.path, json.dumps(self.rows, indent=2) + "\n")

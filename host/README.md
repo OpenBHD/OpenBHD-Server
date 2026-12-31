@@ -1,4 +1,4 @@
-# Headless co-op host
+# Dedicated multiplayer host
 
 Use the same [OpenBHD](https://github.com/OpenBHD/OpenBHD) checkout for the server and each client. The dedicated host runs the shared simulation and leaves all two to four player slots free. The first client controls the lead slot. Clients built before dedicated hosting was added will reject the new lobby option.
 
@@ -16,6 +16,12 @@ In the Visual Studio x64 Native Tools prompt on Windows use
 ```bat
 host\build.cmd ..\OpenBHD
 dist\openbhd-host.exe "C:\Games\Delta Force Black Hawk Down" BH01 3 17480 --revive
+```
+
+For team deathmatch the native host uses BH00 as its base and loads the selected map from the game archives.
+
+```sh
+dist/openbhd-host "$GAME_DIR" BH00 4 17480 --mode tdm --arena TDMM_01A --frag-limit 20 --time-limit 15
 ```
 
 The default bind address is loopback. For LAN play append `--bind 192.168.1.45` using your server's private address. Allow TCP port 17480 only from trusted clients. Every player starts the matching client with
@@ -64,3 +70,6 @@ python3 -B host/test.py "/games/Delta Force Black Hawk Down"
 ```
 
 Use `--all-maps` to run 84 sessions across the range and both campaigns. Each session checks the first 90 simulation ticks.
+
+
+The suite also runs two to four players in deathmatch and four players in team deathmatch. The range tests check kills, respawn, scoring and round termination. Add `--all-arenas` to exercise 90 ticks with four players on each archived multiplayer map.

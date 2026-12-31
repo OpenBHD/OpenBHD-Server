@@ -31,8 +31,11 @@ def session(options, mission, size, *flags):
                 server.kill()
 
 
-def roster(options, mission, size):
-    with session(options, mission, size, "--revive", "--rate", str(options.rate)) as (server, port), ExitStack() as stack:
+def roster(options, mission, size, mode="coop"):
+    code = mission if mode == "coop" else "BH00"
+    flags = ["--revive"] if mode == "coop" else ["--mode", mode, "--arena", mission]
+    flags.extend(("--rate", str(options.rate)))
+    with session(options, code, size, *flags) as (server, port), ExitStack() as stack:
         cmd = [options.peer, options.game, "join", "127.0.0.1", str(port)]
         clients = [stack.enter_context(subprocess.Popen(cmd, text=True, stdout=subprocess.PIPE))
                    for _ in range(size)]
@@ -46,12 +49,37 @@ def roster(options, mission, size):
             slots.add(int(lines[0].split()[1]))
             results.append(lines[-1])
         assert slots == set(range(size)), slots
-        assert len(set(results)) == 1 and results[0].startswith(f"{mission} {size} 90 "), results
+        assert len(set(results)) == 1 and results[0].upper().startswith(f"{mission} {size} 90 "), results
         events = [json.loads(line) for line in server.communicate(timeout=10)[0].splitlines()]
         assert any(e.get("state") == "playing" and e["tick"] == 1 and
                    e["rate"] == options.rate and len(e["players"]) == size for e in events)
-        assert any(e.get("tick") == 90 for e in events)
+        assert any(e.get("tick") == 90 and e["mode"] == mode and
+                   (mode == "coop" or e["arena"].upper() == mission) for e in events)
         print(mission, size, "players agreed after 90 ticks", flush=True)
+
+
+def versus(options, mode, size, limit):
+    flags = ("--mode", mode, "--frag-limit", str(limit), "--time-limit", "1",
+             "--rate", str(options.rate))
+    with session(options, "BH00", size, *flags) as (server, port), ExitStack() as stack:
+        cmd = [options.peer, options.game, "join", "127.0.0.1", str(port)]
+        clients = [stack.enter_context(subprocess.Popen(cmd, text=True, stdout=subprocess.PIPE))
+                   for _ in range(size)]
+        for client in clients:
+            stack.callback(client.kill)
+        expected = f"arena {1 if mode == 'dm' else 2} {size} 1 {limit} {limit}"
+        for client in clients:
+            lines = client.communicate(timeout=65)[0].splitlines()
+            assert client.returncode == 0 and lines[-1] == expected, lines
+        events = [json.loads(line) for line in server.communicate(timeout=10)[0].splitlines()]
+        last = [event for event in events if event["event"] == "stats"][-1]
+        assert server.returncode == 0 and last["mode"] == mode
+        assert last["result"] == "win" and last["winner"] == 1
+        assert last["frag_limit"] == limit and 0 < last["remaining_seconds"] < 60
+        players = last["players"]
+        assert len(players) == size and players[0]["frags"] == players[1]["deaths"] == limit
+        assert [p["team"] for p in players] == ([1, 2, 1, 2] if mode == "tdm" else [0] * size)
+        print(mode, size, "players agreed at", limit, "frags", flush=True)
 
 
 def controls(options):
@@ -93,7 +121,21 @@ if __name__ == "__main__":
     parser.add_argument("--peer", default="dist/test-peer")
     parser.add_argument("--rate", type=int, choices=(32,40,64,125), default=40)
     parser.add_argument("--all-maps", action="store_true", help="Test the range and both campaigns")
+    parser.add_argument("--all-arenas", action="store_true", help="Test every stock DM and TDM map")
     options = parser.parse_args()
+    for size in (2, 3, 4):
+        versus(options, "dm", size, 2 if size == 2 else 1)
+    versus(options, "tdm", 4, 2)
+    if options.all_arenas:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from rotation import MAPS
+        for mode in ("dm", "tdm"):
+            for code in MAPS[mode][1:]:
+                roster(options, code, 4, mode)
+    else:
+        for mode, code in (("dm", "DMM_01H"), ("tdm", "TDMR_01A")):
+            roster(options, code, 4, mode)
     controls(options)
     invalid(options)
     maps = ["BH00", "TS01"]

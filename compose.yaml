@@ -4,7 +4,19 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["--players", "${PLAYERS:-2}", "--mission", "${MISSION:-BH01}", "--rotation", "${ROTATION:-}"]
+    command:
+      - --mode
+      - "${MODE:-coop}"
+      - --players
+      - "${PLAYERS:-2}"
+      - --mission
+      - "${MISSION:-}"
+      - --rotation
+      - "${ROTATION:-}"
+      - --frag-limit
+      - "${FRAG_LIMIT:-10}"
+      - --time-limit
+      - "${TIME_LIMIT:-15}"
     ports:
       - "${HOST_IP:-127.0.0.1}:${HOST_PORT:-17480}:17480/tcp"
     volumes:

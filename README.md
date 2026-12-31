@@ -2,7 +2,9 @@
 
 A dedicated host and desktop console for two to four [OpenBHD](https://github.com/OpenBHD/OpenBHD) players. The host runs the simulation without taking a player slot. It reads your installed game data and accepts matching OpenBHD clients on a trusted network.
 
-[![Four clients connected to Marka Breakdown](screenshots/server.webp)](screenshots/server.webp)
+[![Team deathmatch with four connected players](screenshots/team-deathmatch.webp)](screenshots/team-deathmatch.webp)
+
+[Co-op console during Marka Breakdown](screenshots/server.webp)
 
 ## Build
 
@@ -32,7 +34,7 @@ python3 server.py
 
 See the [administration guide](ADMIN.md) for mission rotation, scheduled restarts, custom packs, tick rates and local round reports.
 
-Choose the game folder, mission and player count. The default address accepts local clients only. For a LAN game, enter your computer's private IPv4 address and allow TCP 17480 from that network. Click **Start server**. All players join with the same client build and game data.
+Choose the game folder, game type, map and player count. The default address accepts local clients only. For a LAN game, enter your computer's private IPv4 address and allow TCP 17480 from that network. Click **Start server**. All players join with the same client build and game data.
 
 ```bat
 BHD64.exe --join "C:\Games\Delta Force Black Hawk Down" 192.168.1.50
@@ -45,6 +47,17 @@ For unattended use, see [Docker Compose](DOCKER.md) or run the host directly.
 ```sh
 python3 server.py --headless --game "$GAME_DIR" --mission BH01 --players 2 --revive
 ```
+
+## Deathmatch
+
+Choose **Deathmatch** for two to four players or **Team deathmatch** for two teams of two. Pick a stock multiplayer map from the mission list. BH00 is also available for practice. The game starts when all slots fill. Everyone joins with the same command shown above.
+
+```sh
+python3 server.py --headless --game "$GAME_DIR" --mode dm --arena DMM_01H --players 3
+python3 server.py --headless --game "$GAME_DIR" --mode tdm --rotation TDMM_01A,TDMR_01A --frag-limit 20 --time-limit 15
+```
+
+Run one command at a time. The second example alternates between Black Hawk Down and Team Sabre. Each new round opens a fresh lobby. Players must reconnect. The initial arena rules use a common rifle loadout. Stock multiplayer rules, weapon pickups and original client interoperability are incomplete.
 
 ## Remote administration
 

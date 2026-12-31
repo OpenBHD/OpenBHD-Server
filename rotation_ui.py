@@ -2,7 +2,7 @@
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-from rotation import MISSIONS, RATES, mod_names, playlist
+from rotation import MAPS, MISSIONS, RATES, mod_names, playlist
 
 
 class Operations:
@@ -15,7 +15,7 @@ class Operations:
         left.pack(side="left", fill="both", expand=True)
         right = ttk.Frame(page)
         right.pack(side="left", fill="both", expand=True, padx=(10, 0))
-        ttk.Label(left, text="After victory or defeat, open the next lobby after 15 seconds.").pack(anchor="w")
+        ttk.Label(left, text="Open the next lobby when the round ends.").pack(anchor="w")
         row = ttk.Frame(left)
         row.pack(fill="x", pady=6)
         self.code = ttk.Combobox(row, values=MISSIONS, state="readonly", width=12)
@@ -27,7 +27,7 @@ class Operations:
         self.list = tk.Listbox(left, height=6, bg="#f7f7ee", exportselection=False,
                                selectbackground="#3e5037", selectforeground="white")
         self.list.pack(fill="both", expand=True)
-        self.list.insert("end", *playlist(app.args.rotation))
+        self.list.insert("end", *playlist(app.args.rotation, getattr(app.args, "mode", "coop")))
         row = ttk.Frame(left)
         row.pack(fill="x", pady=6)
         for name, step in (("Move up", -1), ("Move down", 1), ("Remove", 0)):
@@ -89,10 +89,10 @@ class Operations:
         self.clock.pack(side="left", padx=5)
         ttk.Label(daily, text="HH:MM").pack(side="left")
         self.live_button(daily, "Apply", lambda: self.perform("daily " + self.daily()), "right")
-        columns = ("ended", "mission", "pack", "players", "seconds", "ticks", "rejected", "result")
+        columns = ("ended", "mode", "mission", "pack", "players", "seconds", "ticks", "rejected", "result", "winner")
         self.rows = ttk.Treeview(app.pages["Rounds"], columns=columns, show="headings")
-        for key, label, width in zip(columns, ("End time (UTC)", "Map", "Pack", "Players", "Seconds",
-                                              "Ticks", "Rejected", "Outcome"), (175, 70, 140, 70, 85, 80, 78, 95)):
+        for key, label, width in zip(columns, ("End time (UTC)", "Mode", "Map", "Pack", "Players", "Seconds",
+                                              "Ticks", "Rejected", "Outcome", "Winner"), (168, 65, 65, 115, 70, 85, 80, 78, 95, 65)):
             self.rows.heading(key, text=label)
             self.rows.column(key, width=width, anchor="center")
         scroll = ttk.Scrollbar(app.pages["Rounds"], command=self.rows.yview)
@@ -100,6 +100,17 @@ class Operations:
         self.rows.configure(yscrollcommand=scroll.set)
         self.rows.pack(fill="both", expand=True)
         self.shown = None
+        self.mode = getattr(app.args, "mode", "coop")
+        self.rotations = {}
+
+    def select_mode(self, mode):
+        if self.mode != mode:
+            self.rotations[self.mode] = self.list.get(0, "end")
+            self.list.delete(0, "end")
+            self.list.insert("end", *self.rotations.get(mode, ()))
+            self.mode = mode
+        self.code.configure(values=MAPS[mode])
+        self.code.set(self.app.fields["mission"].get())
 
     def live_button(self, row, text, command, side="left"):
         button = ttk.Button(row, text=text, command=command)

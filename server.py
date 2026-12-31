@@ -5,7 +5,7 @@ from pathlib import Path
 import queue
 import signal
 import sys
-from rotation import RATES, daily_time, playlist
+from rotation import MODES, RATES, daily_time, playlist
 from control import Controller, listen, remote
 
 
@@ -13,8 +13,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game", type=Path)
     parser.add_argument("--state", type=Path, default=Path.home() / ".openbhd-server")
-    parser.add_argument("--mission", default="BH01")
-    parser.add_argument("--players", type=int, choices=[2, 3, 4], default=2)
+    parser.add_argument("--mode", choices=MODES, default="coop")
+    parser.add_argument("--frag-limit", type=int, default=10, help="Frags to win, 1 to 100")
+    parser.add_argument("--time-limit", type=int, default=15, help="Match minutes, 1 to 120")
+    parser.add_argument("--mission", "--arena", help="Mission code or multiplayer map stem")
+    parser.add_argument("--players", type=int, choices=[2, 3, 4])
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=17480)
     parser.add_argument("--revive", action="store_true")
@@ -34,8 +37,12 @@ def main():
         reply = remote(args.rcon_key, args.rcon_port, args.command)
         print(json.dumps(reply, indent=2))
         return int("error" in reply)
+    if args.players is None:
+        args.players = 4 if args.mode == "tdm" else 2
+    if not args.mission:
+        args.mission = "BH01" if args.mode == "coop" else "BH00"
     if args.rotation:
-        args.mission = playlist(args.rotation)[0]
+        args.mission = playlist(args.rotation, args.mode)[0]
     ctl = Controller(args.state)
     listener = listen(ctl, args.rcon_key, args.rcon_port) if args.rcon_key else None
     try:

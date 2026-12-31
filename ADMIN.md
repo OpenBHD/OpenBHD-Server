@@ -2,6 +2,22 @@
 
 Select the game folder, starting mission and player count in **Console**. Use **Missions** to set up the rotation, a local mission pack and the target simulation rate. Return to **Console** and click **Start server**.
 
+## Match rules
+
+Select a game type before starting. Each type has a separate map list and rotation. The server sends the map and rules to joining clients.
+
+| Game type | Slots | Maps | Scoring |
+| --- | --- | --- | --- |
+| Cooperative | 2 to 4 | Campaign, range or matching mission pack | Mission objectives |
+| Deathmatch | 2 to 4 | DM maps and BH00 | Individual frags |
+| Team deathmatch | 4 | TDM maps and BH00 | P1 and P3 against P2 and P4 |
+
+In competitive games set the frag limit from 1 to 100 and the time limit from 1 to 120 minutes. Defaults are 10 frags and 15 minutes. Players respawn after three seconds. The match ends on reaching the frag limit or when time expires. A tie at timeout is a draw. The player list shows team, frags and deaths. **Statistics** includes the time left.
+
+Use `mode` and `maps` in the console or RCON. A change such as `mode tdm` ends the current session, clears the old rotation, opens the range and sets four slots. Use `map TDMM_01A` to change maps. A rotation such as `rotation TDMM_01A,TDMR_01B` opens the next lobby immediately after an arena result. Set a one-map rotation to repeat a map. Without rotation the server stops after the arena match.
+
+Reports include the mode, winner, limits and per-slot scores. A winner of zero indicates no winner. In team deathmatch the winner is the team number.
+
 ## Change missions
 
 Choose a mission and click **Add**. Select a row to move or remove it. **Apply rotation** updates a running server without interrupting play. An empty rotation disables automatic changes. **Change now** loads the code in the mission selector immediately. **Next mission** advances through the list, returning to its first entry after the last map.

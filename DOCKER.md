@@ -1,6 +1,17 @@
 # Dedicated server container
 
-Use rootless Docker Compose or rootless Podman Compose on Linux AMD64 or ARM64. Run commands from the OpenBHD-Server checkout. Match clients to the [engine revision used by this build](https://github.com/OpenBHD/OpenBHD/tree/ff2be3b2c79928a962fb4ca45020adca99428415). No game data goes into the image.
+Use rootless Docker Compose or rootless Podman Compose on Linux AMD64 or ARM64. Run commands from the OpenBHD-Server checkout. Match clients to the [engine revision used by this build](https://github.com/OpenBHD/OpenBHD/tree/e8fb7bdfbc1d829f9cf093cfadfa837c21e06835). No game data goes into the image.
+
+## Choose the game type
+
+Compose defaults to cooperative play. For a four-slot team deathmatch set these variables before starting the service.
+
+```sh
+export MODE=tdm PLAYERS=4 ROTATION=TDMM_01A,TDMR_01A
+export FRAG_LIMIT=20 TIME_LIMIT=15
+```
+
+For free-for-all play use `MODE=dm`, choose two to four players and set `ROTATION=DMM_01H,DMR_01A`. Use `MISSION` for a single match without rotation. An empty mission selects the range for competitive play or Marka Breakdown for co-op.
 
 ## Start a session
 

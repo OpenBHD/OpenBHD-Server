@@ -13,12 +13,12 @@ import subprocess
 import threading
 import time
 
-from rotation import RATES, Reports, daily_time, mission, mod_map, mod_names, playlist, save_text
+from rotation import MAPS, MODES, RATES, Reports, daily_time, mission, mod_map, mod_names, playlist, save_text
 
 ROOT = Path(__file__).resolve().parent
 HOST = ROOT / "dist" / ("openbhd-host.exe" if os.name == "nt" else "openbhd-host")
 HELP = ("status | players | kick ID | ban IP | unban IP | bans | rounds | restart | stop | "
-        "map CODE | next | rotation [CODE,CODE or off] | mods | mod NAME | "
+        "mode [coop, dm or tdm] | maps | map CODE | next | rotation [CODE,CODE or off] | mods | mod NAME | "
         "schedule MINUTES ACTION | cancel | daily HH:MM | daily off | help")
 
 
@@ -51,8 +51,15 @@ class Controller:
 
     def prepare(self, args):
         args = copy(args)
-        args.mission = mission(args.mission)
-        args.rotation = ",".join(playlist(getattr(args, "rotation", "")))
+        args.mode = getattr(args, "mode", "coop")
+        if args.mode not in MODES:
+            raise ValueError("Choose coop, dm or tdm")
+        args.frag_limit = int(getattr(args, "frag_limit", 10))
+        args.time_limit = int(getattr(args, "time_limit", 15))
+        if not 1 <= args.frag_limit <= 100 or not 1 <= args.time_limit <= 120:
+            raise ValueError("Choose 1 to 100 frags and 1 to 120 minutes")
+        args.mission = mission(args.mission, args.mode)
+        args.rotation = ",".join(playlist(getattr(args, "rotation", ""), args.mode))
         args.mods = getattr(args, "mods", None)
         args.mod = getattr(args, "mod", "default")
         args.daily = daily_time(getattr(args, "daily", "off"))
@@ -61,6 +68,13 @@ class Controller:
             raise ValueError("Unsupported tick rate")
         if int(args.players) not in (2, 3, 4):
             raise ValueError("Choose two to four players")
+        if args.mode != "coop":
+            if args.mode == "tdm" and int(args.players) != 4:
+                raise ValueError("Team deathmatch needs four players")
+            if args.mod != "default":
+                raise ValueError("Deathmatch uses stock maps only")
+            if args.revive:
+                raise ValueError("Deathmatch uses respawns. Disable revives.")
         mod_map(args.mods, args.mod, args.mission)
         return args
 
@@ -77,8 +91,14 @@ class Controller:
                 raise ValueError("Build the host first. See README.md")
             if not 1 <= int(args.port) <= 65535:
                 raise ValueError("Invalid game port")
-            cmd = [HOST, args.game, args.mission, str(args.players), str(args.port),
+            code = args.mission if args.mode == "coop" else "BH00"
+            cmd = [HOST, args.game, code, str(args.players), str(args.port),
                    "--bind", str(ipaddress.IPv4Address(args.bind)), "--bans", self.file]
+            if args.mode != "coop":
+                if args.mission != "BH00":
+                    cmd.extend(("--arena", args.mission))
+                cmd.extend(("--mode", args.mode, "--frag-limit", str(args.frag_limit),
+                            "--time-limit", str(args.time_limit)))
             if args.revive:
                 cmd.append("--revive")
             if args.rate is not None:
@@ -93,7 +113,7 @@ class Controller:
             self.pending = self.schedule = None
             self.reason = self.result = ""
             self.process = p
-            self.emit(f"Starting {args.mission} with {args.mod} for {args.players} players")
+            self.emit(f"Starting {MODES[args.mode]} on {args.mission} with {args.mod} for {args.players} players")
             self.stats = {"state": "starting", "players": []}
             threading.Thread(target=self.read, args=(p,), daemon=True).start()
             return p
@@ -109,11 +129,19 @@ class Controller:
                     with self.lock:
                         self.stats = data
                         self.emit(data)
-                        if not self.result and data.get("result") in ("victory", "defeat"):
+                        if not self.result and data.get("result") in ("victory", "defeat", "win", "draw"):
                             self.result = data["result"]
+                            if self.result == "win":
+                                side = "Team" if data["mode"] == "tdm" else "Player"
+                                self.emit(f"{side} {data['winner']} won the match")
+                            elif self.result == "draw":
+                                self.emit("Match drawn")
                             if self.settings.rotation and not self.reason and not self.schedule:
                                 self.schedule = (time.monotonic() + 15, "next")
-                                self.emit("Next lobby in 15 seconds. Type cancel to keep this round.")
+                                if getattr(self.settings, "mode", "coop") == "coop":
+                                    self.emit("Next lobby in 15 seconds. Type cancel to keep this round.")
+                                else:
+                                    self.emit("Round complete. Opening the next lobby.")
                 else:
                     self.emit(data.get("message", "") if isinstance(data, dict) else str(data))
         code = p.wait()
@@ -143,12 +171,22 @@ class Controller:
         if not self.process or self.reason:
             raise ValueError("Start a server first")
         args = copy(self.settings)
-        if action == "map":
-            args.mission = mission(value)
+        if action == "mode":
+            if value != getattr(args, "mode", "coop"):
+                args.mission = "BH00" if value != "coop" else "BH01"
+                args.rotation = ""
+            args.mode = value
+            if value in ("dm", "tdm"):
+                args.mod = "default"
+                args.revive = False
+                if value == "tdm":
+                    args.players = 4
+        elif action == "map":
+            args.mission = mission(value, getattr(args, "mode", "coop"))
         elif action == "mod":
             args.mod = value
         elif action == "next":
-            codes = playlist(args.rotation)
+            codes = playlist(args.rotation, getattr(args, "mode", "coop"))
             if not codes:
                 raise ValueError("Set a rotation first")
             i = codes.index(args.mission) + 1 if args.mission in codes else 0
@@ -201,6 +239,9 @@ class Controller:
             data = dict(self.stats)
             if self.settings:
                 data.update(mission=self.settings.mission, mod=self.settings.mod,
+                            mode=getattr(self.settings, "mode", "coop"),
+                            frag_limit=getattr(self.settings, "frag_limit", 10),
+                            time_limit=getattr(self.settings, "time_limit", 15),
                             rotation=self.settings.rotation, daily=getattr(self.settings, "daily", "off"))
             if self.schedule:
                 data["scheduled"] = self.schedule[1]
@@ -223,6 +264,10 @@ class Controller:
                 self.schedule = (time.monotonic() + minutes * 60, parts[2])
                 return f"Scheduled {parts[2]} in {minutes} minutes"
             if len(parts) == 1:
+                if op == "maps":
+                    return list(MAPS[getattr(self.settings, "mode", "coop")])
+                if op == "mode":
+                    return getattr(self.settings, "mode", "coop")
                 if op == "daily":
                     return getattr(self.settings, "daily", "off")
                 if op == "cancel":
@@ -233,7 +278,7 @@ class Controller:
                 if op == "rounds":
                     return self.reports.rows[-10:]
                 if op == "rotation":
-                    return list(playlist(self.settings.rotation)) if self.settings else []
+                    return list(playlist(self.settings.rotation, getattr(self.settings, "mode", "coop"))) if self.settings else []
                 if op == "mods":
                     return ["default"] + (mod_names(self.settings.mods) if self.settings else [])
                 if op == "help":
@@ -247,11 +292,12 @@ class Controller:
                 self.next_settings("restart")
                 self.settings.daily = daily_time(parts[1])
                 return "Daily restart " + self.settings.daily
-            elif op in ("map", "mod"):
+            elif op in ("map", "mod", "mode"):
                 return self.transition(op, parts[1])
             elif op == "rotation":
                 self.next_settings("restart")
-                codes = playlist("" if parts[1] == "off" else parts[1])
+                codes = playlist("" if parts[1] == "off" else parts[1],
+                                 getattr(self.settings, "mode", "coop"))
                 for code in codes:
                     mod_map(self.settings.mods, self.settings.mod, code)
                 self.settings.rotation = ",".join(codes)

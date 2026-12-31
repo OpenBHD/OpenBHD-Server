@@ -36,6 +36,56 @@ class TestRotation(unittest.TestCase):
         with self.assertRaises(ValueError):
             mod_map(self.root, "test", "BH01")
 
+    def test_mode_change(self):
+        self.ctl.command("mode tdm")
+        cfg = self.ctl.pending
+        self.assertEqual((cfg.mode, cfg.players, cfg.mission), ("tdm", 4, "BH00"))
+        self.assertFalse(cfg.rotation or cfg.revive)
+        self.assertEqual(self.ctl.process.stdin.getvalue(), "stop\n")
+
+    def test_arena_rotation(self):
+        self.ctl.settings = self.ctl.prepare(self.ctl.next_settings("mode", "tdm"))
+        self.assertIn("TDMM_01A", self.ctl.command("maps"))
+        self.ctl.command("rotation tdmm_01a,tdmr_01a")
+        self.assertEqual(self.ctl.next_settings("next").mission, "TDMM_01A")
+        self.ctl.settings.mission = "TDMM_01A"
+        self.assertEqual(self.ctl.next_settings("next").mission, "TDMR_01A")
+        for cmd in ("map DMM_01A", "rotation TDMR_01A,DMM_01A", "map ../TDMR_01A"):
+            with self.assertRaises(ValueError):
+                self.ctl.command(cmd)
+        self.assertFalse(self.ctl.process.stdin.getvalue())
+
+    def test_invalid_arena(self):
+        self.ctl.command("mode dm")
+        cfg = self.ctl.settings = self.ctl.pending
+        self.ctl.reason = ""
+        for name, value in (("mode", "tdm"), ("mode", "unknown"), ("mission", "TS01"),
+                            ("rotation", "BH01"), ("revive", True), ("mod", "thirdparty"),
+                            ("frag_limit", 101), ("time_limit", 0)):
+            with patch.object(cfg, name, value), self.assertRaises(ValueError):
+                self.ctl.prepare(cfg)
+        for cmd in ("mode other", "map BH01", "rotation BH00,TS01"):
+            with self.assertRaises(ValueError):
+                self.ctl.command(cmd)
+        self.assertEqual(self.ctl.process.stdin.getvalue(), "stop\n")
+
+    def test_arena_result(self):
+        cfg = self.ctl.prepare(self.ctl.next_settings("mode", "dm"))
+        cfg.rotation = "BH00"
+        self.ctl.settings = cfg
+        stats = dict(event="stats", result="win", mode="dm", winner=2, tick=88, seconds=2,
+                     players=[dict(id=i, ip="127.0.0.1", frags=10 if i == 2 else 0,
+                                   deaths=0 if i == 2 else 10, team=0) for i in (1, 2)])
+        process = self.ctl.process
+        process.stdout = io.StringIO(json.dumps(stats))
+        process.wait.return_value = 0
+        with patch.object(self.ctl, "start") as start:
+            self.ctl.read(process)
+            self.assertEqual(start.call_args.args[0].mode, "dm")
+        row, = Controller(self.root).command("rounds")
+        self.assertEqual((row["mode"], row["winner"], row["scores"][1]["frags"]), ("dm", 2, 10))
+        self.assertNotIn("127.0.0.1", str(row))
+
     def test_rotation(self):
         for seq in ("BH05", "BH00,BH00", "TS01,", "BH01,--help"):
             with self.assertRaises(ValueError):
