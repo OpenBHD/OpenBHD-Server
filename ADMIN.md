@@ -9,12 +9,12 @@ Select a game type before starting. Each type has a separate map list and rotati
 | Game type | Slots | Maps | Scoring |
 | --- | --- | --- | --- |
 | Cooperative | 2 to 4 | Campaign, range or matching mission pack | Mission objectives |
-| Deathmatch | 2 to 4 | DM maps and BH00 | Individual frags |
-| Team deathmatch | 4 | TDM maps and BH00 | P1 and P3 against P2 and P4 |
+| Deathmatch | 2 to 32 | DM maps and BH00 | Individual frags |
+| Team deathmatch | Even counts from 4 to 32 | TDM maps and BH00 | Odd slots against even slots |
 
 In competitive games set the frag limit from 1 to 100 and the time limit from 1 to 120 minutes. Defaults are 10 frags and 15 minutes. Players respawn after three seconds. The match ends on reaching the frag limit or when time expires. A tie at timeout is a draw. The player list shows team, frags and deaths. **Statistics** includes the time left.
 
-Use `mode` and `maps` in the console or RCON. A change such as `mode tdm` ends the current session, clears the old rotation, opens the range and sets four slots. Use `map TDMM_01A` to change maps. A rotation such as `rotation TDMM_01A,TDMR_01B` opens the next lobby immediately after an arena result. Set a one-map rotation to repeat a map. Without rotation the server stops after the arena match.
+Use `mode` and `maps` in the console or RCON. A change such as `mode tdm` ends the current session, clears the old rotation, opens the range and selects the nearest valid roster size. Use `map TDMM_01A` to change maps. A rotation such as `rotation TDMM_01A,TDMR_01B` opens the next lobby immediately after an arena result. Set a one-map rotation to repeat a map. Without rotation the server stops after the arena match.
 
 Reports include the mode, winner, limits and per-slot scores. A winner of zero indicates no winner. In team deathmatch the winner is the team number.
 
@@ -98,8 +98,8 @@ These commands start a new lobby after validating the settings. All players need
 
 | Command | Allowed values |
 | --- | --- |
-| `bots 1` | Zero to three, leaving a human slot |
-| `slots 3` | Two to four total slots. Team deathmatch requires four. |
+| `bots 1` | Zero to 31, leaving a human slot |
+| `slots 3` | Total slots including bots. See match rules above. |
 | `rate 64` | 32, 40, 64 or 125 |
 | `frags 15` | 1 to 100 in an arena |
 | `minutes 10` | 1 to 120 in an arena |

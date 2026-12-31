@@ -32,6 +32,27 @@ class TestRotation(unittest.TestCase):
         self.assertEqual((self.ctl.pending.players, self.ctl.pending.bots, self.ctl.pending.skill), (2, 1, 3))
         self.assertEqual(self.ctl.process.stdin.getvalue(), "skill 3\nstop\n")
 
+    def test_large_rosters(self):
+        for mode, valid in (("coop", range(2, 5)), ("tdm", range(4, 33, 2)), ("dm", range(2, 33))):
+            for size in range(1, 34):
+                cfg = self.ctl.next_settings("mode", mode)
+                cfg.players, cfg.bots = size, size - 1
+                if size in valid:
+                    self.assertEqual(self.ctl.prepare(cfg).players, size)
+                else:
+                    with self.assertRaises(ValueError):
+                        self.ctl.prepare(cfg)
+        self.ctl.settings = self.ctl.prepare(self.ctl.next_settings("mode", "dm"))
+        self.ctl.settings.players, self.ctl.settings.bots = 32, 31
+        small = self.ctl.prepare(self.ctl.next_settings("mode", "coop"))
+        self.assertEqual((small.players, small.bots), (4, 3))
+        self.ctl.stats["players"] = [{"id": 32}]
+        for cmd in ("freeze 32", "unfreeze 32", "kick 32"):
+            self.ctl.command(cmd)
+        self.assertIn("kick 32", self.ctl.process.stdin.getvalue())
+        with self.assertRaises(ValueError):
+            self.ctl.command("kick 33")
+
     def test_player_administration(self):
         self.ctl.stats["players"] = [{"id": 1, "violations": 4}, {"id": 2, "bot": True}]
         self.assertEqual(self.ctl.command("inspect 1"), self.ctl.command("violations"))

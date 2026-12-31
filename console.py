@@ -4,7 +4,7 @@ from datetime import datetime
 import queue
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-from control import HELP
+from control import HELP, SLOTS
 from rotation import MAPS, MISSIONS, MODES
 from rotation_ui import Operations
 
@@ -78,6 +78,7 @@ class Console(tk.Tk):
                       if options else ttk.Entry(self.left, textvariable=var, width=16))
             self.inputs[key] = widget
             widget.pack(fill="x", pady=(1, 2))
+        self.inputs["players"].bind("<<ComboboxSelected>>", self.select_slots)
         bots = ttk.Frame(self.left)
         bots.pack(fill="x")
         for name, title, values in (("bots", "Bots", range(4)), ("skill", "Skill", range(1, 4))):
@@ -95,12 +96,17 @@ class Console(tk.Tk):
         self.stop_button = ttk.Button(self.left, text="Stop server", command=lambda: self.confirm("stop"))
         self.stop_button.pack(fill="x", pady=2)
         ttk.Label(self.left, text="RCON enabled" if args.rcon_key else "RCON disabled").pack(anchor="w", pady=2)
-        self.roster = ttk.Treeview(right, columns=("ID", "Address", "HP", "Ammo", "Team", "Frags", "Deaths"), show="headings",
+        roster_frame = ttk.Frame(right)
+        roster_frame.pack(fill="both", expand=True)
+        self.roster = ttk.Treeview(roster_frame, columns=("ID", "Address", "HP", "Ammo", "Team", "Frags", "Deaths"), show="headings",
                                    selectmode="browse", height=8)
         for key, width in zip(self.roster["columns"], (28, 125, 35, 53, 48, 48, 61)):
             self.roster.heading(key, text=key)
             self.roster.column(key, width=width, anchor="center")
-        self.roster.pack(fill="both", expand=True)
+        scroll = ttk.Scrollbar(roster_frame, command=self.roster.yview)
+        self.roster.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.roster.pack(side="left", fill="both", expand=True)
         ttk.Button(right, text="Kick player...", command=lambda: self.action("kick")).pack(fill="x", pady=4)
         ttk.Button(right, text="Ban address...", command=lambda: self.action("ban")).pack(fill="x")
         actions = ttk.Frame(right)
@@ -149,6 +155,12 @@ class Console(tk.Tk):
         self.update_state()
         self.poll()
 
+    def select_slots(self, event=None):
+        count = int(self.fields["players"].get())
+        self.inputs["bots"].configure(values=tuple(range(count)))
+        if int(self.fields["bots"].get()) >= count:
+            self.fields["bots"].set(count - 1)
+
     def selected_mode(self):
         return tuple(MODES)[self.mode.current()]
 
@@ -162,16 +174,18 @@ class Console(tk.Tk):
         self.ops.select_mode(mode)
         if arena:
             self.revive.set(False)
-            if mode == "tdm":
-                self.fields["players"].set(4)
-        self.inputs["players"].configure(state="disabled" if mode == "tdm" else "readonly")
+        sizes = SLOTS[mode]
+        self.inputs["players"].configure(values=tuple(sizes))
+        count = int(self.fields["players"].get())
+        self.fields["players"].set(min(sizes, key=lambda n: abs(n - count)))
+        self.select_slots()
         self.revive_box.configure(state="disabled" if arena else "normal")
         for limit in self.limits.values():
             limit.configure(state="normal" if arena else "disabled")
         self.rules_hint.configure(text={
             "coop": "Campaign missions and custom packs",
             "dm": "Free for all    Automatic respawns",
-            "tdm": "Team 1: P1 and P3    Team 2: P2 and P4"
+            "tdm": "Team 1 takes odd slots, team 2 takes even slots"
         }[mode])
 
     def browse(self):
@@ -298,6 +312,11 @@ class Console(tk.Tk):
         if self.selected_mode() != mode:
             self.mode.set(MODES[mode])
             self.select_mode()
+        if online:
+            self.fields["players"].set(stats["slots"])
+            self.fields["bots"].set(stats["bots"])
+            self.select_slots()
+        self.inputs["players"].configure(state="disabled" if online else "readonly")
         self.mode.configure(state="disabled" if online else "readonly")
         for limit in self.limits.values():
             limit.configure(state="disabled" if online or mode == "coop" else "normal")

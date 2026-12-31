@@ -2,7 +2,7 @@
 
 [![Nightly](https://github.com/OpenBHD/OpenBHD-Server/actions/workflows/nightly.yml/badge.svg)](https://github.com/OpenBHD/OpenBHD-Server/actions/workflows/nightly.yml)
 
-A dedicated host and desktop console for two to four [OpenBHD](https://github.com/OpenBHD/OpenBHD) players. The host runs the simulation without taking a player slot. It reads your installed game data and accepts matching OpenBHD clients on a trusted network.
+A dedicated host and desktop console for up to 32 [OpenBHD](https://github.com/OpenBHD/OpenBHD) players. The host runs the simulation without taking a player slot. It reads your installed game data and accepts matching OpenBHD clients on a trusted network.
 
 [![Team deathmatch with four connected players](screenshots/team-deathmatch.webp)](screenshots/team-deathmatch.webp)
 
@@ -68,7 +68,7 @@ See [bot behavior and admin commands](ADMIN.md#practice-and-co-op-bots) for skil
 
 ## Deathmatch
 
-Choose **Deathmatch** for two to four players or **Team deathmatch** for two teams of two. Pick a stock multiplayer map from the mission list. BH00 is also available for practice. The game starts when all slots fill. Everyone joins with the same command shown above.
+Choose **Deathmatch** for 2 to 32 players or **Team deathmatch** for two equal teams of 2 to 16. Campaign co-op supports 2 to 4 players. Pick a stock multiplayer map from the mission list. BH00 is also available for practice. The game starts when all slots fill. Everyone joins with the same command shown above.
 
 ```sh
 python3 server.py --headless --game "$GAME_DIR" --mode dm --arena DMM_01H --players 3

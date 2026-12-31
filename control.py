@@ -17,6 +17,9 @@ from rotation import MAPS, MODES, RATES, Reports, daily_time, mission, mod_map, 
 
 ROOT = Path(__file__).resolve().parent
 HOST = ROOT / "dist" / ("openbhd-host.exe" if os.name == "nt" else "openbhd-host")
+SLOTS = {"coop": range(2, 5), "dm": range(2, 33), "tdm": range(4, 33, 2)}
+PLAYER_IDS = frozenset(map(str, range(1, 33)))
+
 HELP = ("status | players | inspect ID | violations | freeze ID | unfreeze ID | lock | unlock | "
         "kick ID | ban IP | unban IP | bans | rounds | restart | stop | "
         "bots [COUNT] | skill [LEVEL] | slots COUNT | rate HZ | frags LIMIT | minutes LIMIT | "
@@ -75,11 +78,10 @@ class Controller:
             raise ValueError("Leave at least one slot for a human")
         if args.skill not in (1, 2, 3):
             raise ValueError("Choose a bot skill from 1 to 3")
-        if args.players not in (2, 3, 4):
-            raise ValueError("Choose two to four players")
+        if args.players not in SLOTS[args.mode]:
+            raise ValueError({"coop": "Choose 2 to 4 players", "dm": "Choose 2 to 32 players",
+                              "tdm": "Choose an even player count from 4 to 32"}[args.mode])
         if args.mode != "coop":
-            if args.mode == "tdm" and int(args.players) != 4:
-                raise ValueError("Team deathmatch needs four players")
             if args.mod != "default":
                 raise ValueError("Deathmatch uses stock maps only")
             if args.revive:
@@ -190,8 +192,9 @@ class Controller:
             if value in ("dm", "tdm"):
                 args.mod = "default"
                 args.revive = False
-                if value == "tdm":
-                    args.players = 4
+            if value in SLOTS and args.players not in SLOTS[value]:
+                args.players = min(SLOTS[value], key=lambda n: abs(n - args.players))
+                args.bots = min(getattr(args, "bots", 0), args.players - 1)
         elif action in ("bots", "slots", "rate", "frags", "minutes"):
             if action in ("frags", "minutes") and getattr(args, "mode", "coop") == "coop":
                 raise ValueError("Score and time limits require an arena")
@@ -353,7 +356,7 @@ class Controller:
                 self.emit(op)
                 if not self.process:
                     return "Saved"
-            elif op == "kick" and parts[1] in ("1", "2", "3", "4"):
+            elif op == "kick" and parts[1] in PLAYER_IDS:
                 op += " " + parts[1]
             else:
                 raise ValueError(HELP)
