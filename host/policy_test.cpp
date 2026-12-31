@@ -26,6 +26,31 @@ int main() try {
     require(blocked && policy.rejected == 2, "Missing command rate enforcement");
     policy.budget[0].last -= std::chrono::seconds(2);
     policy.validate(0, flood);
+    Input conflict;
+    conflict.actions = (1u << int(bhd::Action::Stand)) | (1u << int(bhd::Action::Prone));
+    conflict.f = 1;
+    policy.filter(2, conflict);
+    require(!conflict.actions && conflict.f == 1 && policy.violations[2] == 1, "Conflicting stances accepted");
+    for (int i = 0; i < 12; ++i) {
+        Input tap;
+        tap.pressed = true;
+        policy.filter(2, tap);
+        require(tap.pressed, "Normal taps were suppressed");
+    }
+    Input excess;
+    excess.held = excess.pressed = true;
+    policy.filter(2, excess);
+    require(!excess.held && !excess.pressed && policy.violations[2] == 2, "Excess taps accepted");
+    policy.budget[2].last -= std::chrono::seconds(1);
+    excess.pressed = true;
+    policy.filter(2, excess);
+    require(excess.pressed, "Budget did not replenish");
+    policy.frozen[0] = true;
+    movement.help = true;
+    policy.filter(0, movement);
+    require(!movement.f && !movement.held && !movement.help, "Frozen player still has controls");
+    policy.locked = true;
+    require(!policy.admit(3, "192.0.2.5"), "Locked lobby accepted a guest");
     return 0;
 } catch (const std::exception &error) {
     std::cerr << error.what() << std::endl;

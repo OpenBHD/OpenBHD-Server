@@ -16,3 +16,10 @@ host/**
 !README.md
 !test_control.py
 !test_rotation.py
+
+!systemd/*.service
+!systemd/*.timer
+!systemd/practice.conf
+!systemd/README.md
+!host/bots.hpp
+!host/sandbox.hpp

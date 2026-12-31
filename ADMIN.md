@@ -69,3 +69,39 @@ Only short pack names containing letters, digits, underscores and hyphens are su
 ## Local reports
 
 **Rounds** lists the last 100 sessions that reached a simulation tick. Records in `rounds.json` under the state folder contain the UTC end time, map, pack, roster size, simulation time, tick count, rejections and outcome. Reports use the last host sample, which can precede disconnect by a second. Reports omit player addresses. They stay local unless requested by an authenticated administrator. Delete the file while the console is closed to clear history.
+
+## Practice and co-op bots
+
+`--players` is the total roster. `--bots` reserves the last slots for computer players. Leave at least one human slot. Humans keep the leading slots and start the match by joining. In team deathmatch with two bots, P1 and P2 oppose each other, each with one bot.
+
+```sh
+python3 server.py --headless --game "$GAME_DIR" --mode dm --mission BH00 --players 2 --bots 1 --skill 2
+python3 server.py --headless --game "$GAME_DIR" --mission TS01 --players 4 --bots 2 --revive
+```
+
+The bot controller checks terrain and object visibility, turns towards targets and fires short bursts with ordinary ammunition, cooldowns and reloads. Skill levels 1 to 3 adjust reaction time, aim, detection distance and turn speed. Co-op bots follow nearby humans and can assist with revives when enabled. They use local steering. They may get stuck around buildings and cannot solve scripted objectives independently.
+
+## Live administration
+
+Use the server console or authorized loopback RCON. Slot numbers start at one.
+
+| Command | Effect |
+| --- | --- |
+| `inspect 2` | Show the slot's address, bot flag, controls status, suppressed input count and score |
+| `violations` | List slots whose action packets were filtered this round |
+| `freeze 2` and `unfreeze 2` | Suspend or resume human controls while simulation and damage continue |
+| `lock` and `unlock` | Close or reopen lobby admissions. Unlock to let outstanding human slots fill. |
+| `skill 3` | Set bot difficulty without restarting |
+| `bots` and `skill` | Read the current bot settings |
+
+These commands start a new lobby after validating the settings. All players need to rejoin.
+
+| Command | Allowed values |
+| --- | --- |
+| `bots 1` | Zero to three, leaving a human slot |
+| `slots 3` | Two to four total slots. Team deathmatch requires four. |
+| `rate 64` | 32, 40, 64 or 125 |
+| `frags 15` | 1 to 100 in an arena |
+| `minutes 10` | 1 to 120 in an arena |
+
+An action burst or conflicting selection can be accidental. Check the logs before removing a player. Counters reset for each lobby and are included in completed round reports.

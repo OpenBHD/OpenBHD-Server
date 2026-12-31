@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily OpenBHD restart (%i)
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+Persistent=false
+Unit=openbhd-server-restart@%i.service
+
+[Install]
+WantedBy=timers.target

@@ -73,3 +73,15 @@ Use `--all-maps` to run 84 sessions across the range and both campaigns. Each se
 
 
 The suite also runs two to four players in deathmatch and four players in team deathmatch. The range tests check kills, respawn, scoring and round termination. Add `--all-arenas` to exercise 90 ticks with four players on each archived multiplayer map.
+
+## Input checks and bots
+
+The host validates wire revision, tick order, finite angles, action mask and movement axes before processing player controls. The server controls the simulation clock, health, hit tests, ammunition and scores. A separate trigger budget allows 12 immediate presses and replenishes at 15 presses per second. Sustained fire uses weapon cooldowns. Excessive action rates and mutually exclusive posture or equipment selections suppress action and trigger inputs for that tick and increment a per-slot counter. The session continues and all clients receive the same sanitized controls. Malformed wire packets still terminate the fixed roster.
+
+These checks cannot determine intent or detect all aim assistance. They do not authenticate clients. Do not expose the game or RCON directly to the public internet.
+
+The optional bot controller runs once per simulated frame. It reserves trailing slots before admitting players and emits normal controls into the existing frame stream. No separate client process is necessary. See [administration](../ADMIN.md) for limits and commands.
+
+The integration suite now includes a practice duel where an ordinary client checks the bot's win and ammunition use. Mixed rosters cover one to three bots across co-op, DM and TDM. `BUILD_PEER=1` builds both required peers. Use `--bot-peer FILE` for a separate practice client.
+
+On Linux, the host applies Landlock and seccomp at startup when available. Use `OPENBHD_SANDBOX=report` to print the result or `OPENBHD_SANDBOX=required` to refuse startup without both protections. The Python supervisor still needs write access to the state directory.

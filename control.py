@@ -17,7 +17,9 @@ from rotation import MAPS, MODES, RATES, Reports, daily_time, mission, mod_map, 
 
 ROOT = Path(__file__).resolve().parent
 HOST = ROOT / "dist" / ("openbhd-host.exe" if os.name == "nt" else "openbhd-host")
-HELP = ("status | players | kick ID | ban IP | unban IP | bans | rounds | restart | stop | "
+HELP = ("status | players | inspect ID | violations | freeze ID | unfreeze ID | lock | unlock | "
+        "kick ID | ban IP | unban IP | bans | rounds | restart | stop | "
+        "bots [COUNT] | skill [LEVEL] | slots COUNT | rate HZ | frags LIMIT | minutes LIMIT | "
         "mode [coop, dm or tdm] | maps | map CODE | next | rotation [CODE,CODE or off] | mods | mod NAME | "
         "schedule MINUTES ACTION | cancel | daily HH:MM | daily off | help")
 
@@ -66,7 +68,14 @@ class Controller:
         args.rate = getattr(args, "rate", None)
         if args.rate is not None and args.rate not in RATES:
             raise ValueError("Unsupported tick rate")
-        if int(args.players) not in (2, 3, 4):
+        args.players = int(args.players)
+        args.bots = int(getattr(args, "bots", 0))
+        args.skill = int(getattr(args, "skill", 2))
+        if not 0 <= args.bots < args.players:
+            raise ValueError("Leave at least one slot for a human")
+        if args.skill not in (1, 2, 3):
+            raise ValueError("Choose a bot skill from 1 to 3")
+        if args.players not in (2, 3, 4):
             raise ValueError("Choose two to four players")
         if args.mode != "coop":
             if args.mode == "tdm" and int(args.players) != 4:
@@ -99,6 +108,8 @@ class Controller:
                     cmd.extend(("--arena", args.mission))
                 cmd.extend(("--mode", args.mode, "--frag-limit", str(args.frag_limit),
                             "--time-limit", str(args.time_limit)))
+            if args.bots:
+                cmd.extend(("--bots", str(args.bots), "--skill", str(args.skill)))
             if args.revive:
                 cmd.append("--revive")
             if args.rate is not None:
@@ -181,6 +192,11 @@ class Controller:
                 args.revive = False
                 if value == "tdm":
                     args.players = 4
+        elif action in ("bots", "slots", "rate", "frags", "minutes"):
+            if action in ("frags", "minutes") and getattr(args, "mode", "coop") == "coop":
+                raise ValueError("Score and time limits require an arena")
+            field = {"slots": "players", "frags": "frag_limit", "minutes": "time_limit"}.get(action, action)
+            setattr(args, field, int(value))
         elif action == "map":
             args.mission = mission(value, getattr(args, "mode", "coop"))
         elif action == "mod":
@@ -238,7 +254,8 @@ class Controller:
         with self.lock:
             data = dict(self.stats)
             if self.settings:
-                data.update(mission=self.settings.mission, mod=self.settings.mod,
+                data.update(slots=int(self.settings.players), bots=getattr(self.settings, "bots", 0),
+                            skill=getattr(self.settings, "skill", 2), mission=self.settings.mission, mod=self.settings.mod,
                             mode=getattr(self.settings, "mode", "coop"),
                             frag_limit=getattr(self.settings, "frag_limit", 10),
                             time_limit=getattr(self.settings, "time_limit", 15),
@@ -264,6 +281,13 @@ class Controller:
                 self.schedule = (time.monotonic() + minutes * 60, parts[2])
                 return f"Scheduled {parts[2]} in {minutes} minutes"
             if len(parts) == 1:
+                if op in ("lock", "unlock"):
+                    self.send(op)
+                    return "Queued"
+                if op == "violations":
+                    return [p for p in self.stats["players"] if p.get("violations")]
+                if op in ("bots", "skill"):
+                    return getattr(self.settings, op, 0 if op == "bots" else 2)
                 if op == "maps":
                     return list(MAPS[getattr(self.settings, "mode", "coop")])
                 if op == "mode":
@@ -288,6 +312,22 @@ class Controller:
                 if op == "bans":
                     return sorted(self.bans)
                 raise ValueError(HELP)
+            elif op in ("bots", "slots", "rate", "frags", "minutes"):
+                return self.transition(op, parts[1])
+            elif op == "skill" and parts[1] in ("1", "2", "3"):
+                self.send("skill " + parts[1])
+                self.settings.skill = int(parts[1])
+                return "Queued"
+            elif op in ("inspect", "freeze", "unfreeze"):
+                player = next((p for p in self.stats["players"] if str(p["id"]) == parts[1]), None)
+                if not player:
+                    raise ValueError("Select a connected player")
+                if op == "inspect":
+                    return [player]
+                if player.get("bot"):
+                    raise ValueError("Choose a human slot")
+                self.send(op + " " + parts[1])
+                return "Queued"
             elif op == "daily":
                 self.next_settings("restart")
                 self.settings.daily = daily_time(parts[1])

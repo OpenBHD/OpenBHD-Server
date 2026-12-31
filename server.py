@@ -18,6 +18,8 @@ def main():
     parser.add_argument("--time-limit", type=int, default=15, help="Match minutes, 1 to 120")
     parser.add_argument("--mission", "--arena", help="Mission code or multiplayer map stem")
     parser.add_argument("--players", type=int, choices=[2, 3, 4])
+    parser.add_argument("--bots", type=int, default=0, choices=range(4), help="Reserve trailing slots for bots")
+    parser.add_argument("--skill", type=int, default=2, choices=(1, 2, 3), help="Bot skill level")
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=17480)
     parser.add_argument("--revive", action="store_true")

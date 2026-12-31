@@ -30,10 +30,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OpenBHD/OpenBHD
-          ref: e8fb7bdfbc1d829f9cf093cfadfa837c21e06835
+          ref: a49f5a640d53103021601bb04faf0c5dbffd9e14
           path: engine
           persist-credentials: false
       - run: python3 -B -m unittest test_control test_rotation
+      - run: systemd-analyze verify systemd/*.service systemd/*.timer
       - run: sh host/build.sh engine
       - run: g++ -std=c++17 -pthread -Iengine/native host/policy_test.cpp -o dist/policy_test
       - run: dist/policy_test
@@ -47,7 +48,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OpenBHD/OpenBHD
-          ref: e8fb7bdfbc1d829f9cf093cfadfa837c21e06835
+          ref: a49f5a640d53103021601bb04faf0c5dbffd9e14
           path: engine
           persist-credentials: false
       - run: python -B -m unittest test_control test_rotation

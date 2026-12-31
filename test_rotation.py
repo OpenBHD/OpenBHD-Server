@@ -21,6 +21,26 @@ class TestRotation(unittest.TestCase):
                                                mod="default", rate=None, players=2)
         self.ctl.process = Mock(stdin=io.StringIO())
 
+    def test_bot_slots_and_limits(self):
+        for cmd in ("bots -1", "bots 2", "skill 0", "skill 4", "slots 1", "rate 45",
+                    "frags 2", "minutes 2", "freeze 1", "freeze 2", "inspect 7"):
+            with self.assertRaises(ValueError):
+                self.ctl.command(cmd)
+        self.assertEqual(self.ctl.process.stdin.getvalue(), "")
+        self.ctl.command("skill 3")
+        self.ctl.command("bots 1")
+        self.assertEqual((self.ctl.pending.players, self.ctl.pending.bots, self.ctl.pending.skill), (2, 1, 3))
+        self.assertEqual(self.ctl.process.stdin.getvalue(), "skill 3\nstop\n")
+
+    def test_player_administration(self):
+        self.ctl.stats["players"] = [{"id": 1, "violations": 4}, {"id": 2, "bot": True}]
+        self.assertEqual(self.ctl.command("inspect 1"), self.ctl.command("violations"))
+        with self.assertRaises(ValueError):
+            self.ctl.command("freeze 2")
+        for cmd in ("freeze 1", "unfreeze 1", "lock", "unlock"):
+            self.assertEqual(self.ctl.command(cmd), "Queued")
+        self.assertEqual(self.ctl.process.stdin.getvalue(), "freeze 1\nunfreeze 1\nlock\nunlock\n")
+
     def test_safe_selection(self):
         pack = self.root / "test"
         pack.mkdir()

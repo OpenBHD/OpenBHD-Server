@@ -21,5 +21,7 @@ make -C "$engine" -r -s -j "${JOBS:-2}" -f check.mk CXX="$cxx" CXXFLAGS="$flags"
 "$cxx" $flags -I"$engine" main.cpp "$tmp"/*.o $libs -o "$out/openbhd-host$ext"
 if [ "${BUILD_PEER:-0}" = 1 ]; then
     # shellcheck disable=SC2086
+    "$cxx" $flags -I"$engine" bot_peer.cpp "$tmp"/*.o $libs -o "$out/bot-peer$ext"
+    # shellcheck disable=SC2086
     "$cxx" $flags -I"$engine" "$engine/coop_tests.cpp" "$tmp"/*.o $libs -o "$out/test-peer$ext"
 fi

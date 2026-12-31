@@ -4,11 +4,17 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    environment:
+      OPENBHD_SANDBOX: "${OPENBHD_SANDBOX:-report}"
     command:
       - --mode
       - "${MODE:-coop}"
       - --players
       - "${PLAYERS:-2}"
+      - --bots
+      - "${BOTS:-0}"
+      - --skill
+      - "${SKILL:-2}"
       - --mission
       - "${MISSION:-}"
       - --rotation

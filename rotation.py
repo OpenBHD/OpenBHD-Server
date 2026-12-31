@@ -113,6 +113,8 @@ class Reports:
         row = dict(ended=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
                    mode=getattr(args, "mode", "coop"), mission=args.mission, pack=args.mod, players=len(stats["players"]),
                    seconds=round(stats["seconds"], 1), ticks=stats["tick"],
+                   bots=stats.get("bots", 0), skill=stats.get("skill", 2),
+                   violations={str(p["id"]): p["violations"] for p in stats["players"] if p.get("violations")},
                    rejected=stats.get("rejected", 0), result=reason)
         if row["mode"] != "coop":
             row.update(winner=stats.get("winner", 0), frag_limit=args.frag_limit,

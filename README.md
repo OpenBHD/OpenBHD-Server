@@ -1,5 +1,7 @@
 # OpenBHD Server
 
+[![Nightly](https://github.com/OpenBHD/OpenBHD-Server/actions/workflows/nightly.yml/badge.svg)](https://github.com/OpenBHD/OpenBHD-Server/actions/workflows/nightly.yml)
+
 A dedicated host and desktop console for two to four [OpenBHD](https://github.com/OpenBHD/OpenBHD) players. The host runs the simulation without taking a player slot. It reads your installed game data and accepts matching OpenBHD clients on a trusted network.
 
 [![Team deathmatch with four connected players](screenshots/team-deathmatch.webp)](screenshots/team-deathmatch.webp)
@@ -48,11 +50,21 @@ BHD64.exe --join "C:\Games\Delta Force Black Hawk Down" 192.168.1.50
 
 Replace the address with the host address. The mission starts when every slot is filled. A disconnect or kick ends the session. Press **F6** to focus the command line. Type `help` for commands. Use the up and down keys to recall commands. IPv4 bans persist in `~/.openbhd-server/bans.txt`.
 
-For unattended use, see [Docker Compose](DOCKER.md) or run the host directly.
+For unattended use, see [Linux service units](systemd/README.md) or [Docker Compose](DOCKER.md). To run the host directly, use the command below.
 
 ```sh
 python3 server.py --headless --game "$GAME_DIR" --mission BH01 --players 2 --revive
 ```
+
+## Bots
+
+Set **Players** to the total roster and **Bots** to the number of computer players. Leave one or more human slots. For a local duel on the weapons range, run the following command and join `127.0.0.1`.
+
+```sh
+python3 server.py --headless --game "$GAME_DIR" --mode dm --players 2 --bots 1 --skill 2
+```
+
+See [bot behavior and admin commands](ADMIN.md#practice-and-co-op-bots) for skill levels, co-op support and input controls.
 
 ## Deathmatch
 

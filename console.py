@@ -78,6 +78,14 @@ class Console(tk.Tk):
                       if options else ttk.Entry(self.left, textvariable=var, width=16))
             self.inputs[key] = widget
             widget.pack(fill="x", pady=(1, 2))
+        bots = ttk.Frame(self.left)
+        bots.pack(fill="x")
+        for name, title, values in (("bots", "Bots", range(4)), ("skill", "Skill", range(1, 4))):
+            ttk.Label(bots, text=title).pack(side="left")
+            self.fields[name] = tk.StringVar(value=str(getattr(args, name, values[0])))
+            self.inputs[name] = ttk.Combobox(bots, values=tuple(values), width=2, state="readonly",
+                                              textvariable=self.fields[name])
+            self.inputs[name].pack(side="left", padx=3)
         self.revive = tk.BooleanVar(value=args.revive)
         self.revive_box = ttk.Checkbutton(self.left, text="Allow revives", variable=self.revive)
         self.revive_box.pack(anchor="w", pady=4)
@@ -95,6 +103,11 @@ class Console(tk.Tk):
         self.roster.pack(fill="both", expand=True)
         ttk.Button(right, text="Kick player...", command=lambda: self.action("kick")).pack(fill="x", pady=4)
         ttk.Button(right, text="Ban address...", command=lambda: self.action("ban")).pack(fill="x")
+        actions = ttk.Frame(right)
+        actions.pack(fill="x", pady=4)
+        for op in ("inspect", "freeze", "unfreeze"):
+            ttk.Button(actions, text=op.title(), command=lambda action=op: self.action(action)).pack(
+                side="left", expand=True, fill="x")
         row = ttk.Frame(mid)
         row.pack(side="bottom", fill="x", pady=(6, 0))
         self.entry = ttk.Entry(row, font="TkFixedFont")
@@ -195,7 +208,10 @@ class Console(tk.Tk):
         selected = self.roster.selection()
         if selected:
             values = self.roster.item(selected[0], "values")
-            self.confirm(op + " " + values[0 if op == "kick" else 1])
+            if op in ("inspect", "freeze", "unfreeze"):
+                self.run(op + " " + values[0])
+            elif values[1] != "Bot":
+                self.confirm(op + " " + values[0 if op == "kick" else 1])
 
     def unban(self):
         selected = self.blocked.curselection()
@@ -239,7 +255,9 @@ class Console(tk.Tk):
                         self.write(f"{row['ended']}  {row['mission']}  {row['seconds']} s  {row['result']}")
                     elif isinstance(row, dict):
                         self.write(f"P{row['id']}  {row['ip']:<15} HP {row['health']:>3}  Ammo {row['ammo']:>3}"
-                                   f"  Frags {row.get('frags', 0)}  Deaths {row.get('deaths', 0)}")
+                                   f"  Frags {row.get('frags', 0)}  Deaths {row.get('deaths', 0)}"
+                                   f"  Violations {row.get('violations', 0)}"
+                                   + ("  Frozen" if row.get("frozen") else ""))
                     else:
                         self.write(row)
             else:
@@ -271,6 +289,10 @@ class Console(tk.Tk):
         self.ops.update(stats, online)
         self.start_button.configure(state="disabled" if online else "normal")
         self.stop_button.configure(state="normal" if online else "disabled")
+        for name in ("bots", "skill"):
+            self.inputs[name].configure(state="disabled" if online else "readonly")
+            if online:
+                self.fields[name].set(stats[name])
         players = stats["players"]
         mode = stats["mode"] if online else self.selected_mode()
         if self.selected_mode() != mode:

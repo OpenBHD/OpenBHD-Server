@@ -22,7 +22,7 @@ def session(options, mission, size, *flags):
                 assert line, "Host ended during startup"
                 msg = json.loads(line)
                 if msg["event"] == "stats":
-                    assert msg["state"] == "lobby" and not msg["players"]
+                    assert msg["state"] == "lobby" and all(p.get("bot") for p in msg["players"])
                     break
                 print(msg["message"], flush=True)
             yield server, port
@@ -31,14 +31,14 @@ def session(options, mission, size, *flags):
                 server.kill()
 
 
-def roster(options, mission, size, mode="coop"):
+def roster(options, mission, size, mode="coop", bots=0):
     code = mission if mode == "coop" else "BH00"
     flags = ["--revive"] if mode == "coop" else ["--mode", mode, "--arena", mission]
-    flags.extend(("--rate", str(options.rate)))
+    flags.extend(("--rate", str(options.rate), "--bots", str(bots)))
     with session(options, code, size, *flags) as (server, port), ExitStack() as stack:
         cmd = [options.peer, options.game, "join", "127.0.0.1", str(port)]
         clients = [stack.enter_context(subprocess.Popen(cmd, text=True, stdout=subprocess.PIPE))
-                   for _ in range(size)]
+                   for _ in range(size - bots)]
         for client in clients:
             stack.callback(client.kill)
         results = []
@@ -48,14 +48,17 @@ def roster(options, mission, size, mode="coop"):
             assert client.returncode == 0, lines
             slots.add(int(lines[0].split()[1]))
             results.append(lines[-1])
-        assert slots == set(range(size)), slots
+        assert slots == set(range(size - bots)), slots
         assert len(set(results)) == 1 and results[0].upper().startswith(f"{mission} {size} 90 "), results
         events = [json.loads(line) for line in server.communicate(timeout=10)[0].splitlines()]
         assert any(e.get("state") == "playing" and e["tick"] == 1 and
                    e["rate"] == options.rate and len(e["players"]) == size for e in events)
         assert any(e.get("tick") == 90 and e["mode"] == mode and
                    (mode == "coop" or e["arena"].upper() == mission) for e in events)
-        print(mission, size, "players agreed after 90 ticks", flush=True)
+        if bots:
+            report = next(e for e in events if e.get("tick") == 90)
+            assert [p["id"] for p in report["players"] if p["bot"]] == list(range(size-bots+1, size+1))
+        print(mission, size - bots, "clients and", bots, "bots agreed after 90 ticks", flush=True)
 
 
 def versus(options, mode, size, limit):
@@ -82,6 +85,17 @@ def versus(options, mode, size, limit):
         print(mode, size, "players agreed at", limit, "frags", flush=True)
 
 
+def bot_duel(options):
+    with session(options, "BH00", 2, "--mode", "dm", "--bots", "1", "--frag-limit", "1") as (server, port):
+        peer = subprocess.run([options.bot_peer, options.game, str(port)], timeout=45, check=True,
+                              stdout=subprocess.PIPE, text=True)
+        events = [json.loads(line) for line in server.communicate(timeout=10)[0].splitlines()]
+        last = [e for e in events if e.get("event") == "stats"][-1]
+        assert server.returncode == 0 and last["winner"] == 2 and last["result"] == "win"
+        assert last["players"][1]["bot"] and last["players"][1]["frags"] == 1
+        print(peer.stdout.strip(), flush=True)
+
+
 def controls(options):
     with tempfile.TemporaryDirectory() as temp:
         rules = Path(temp) / "bans"
@@ -98,9 +112,23 @@ def controls(options):
                     break
             with socket.create_connection(dest, timeout=5) as guest:
                 assert guest.recv(320)
+                for command, flag, expected in [("freeze 1", "frozen", True), ("unfreeze 1", "frozen", False),
+                                                ("lock", "locked", True), ("unlock", "locked", False),
+                                                ("skill 3", "skill", 3)]:
+                    server.stdin.write(command + "\nstatus\n")
+                    server.stdin.flush()
+                    for _ in range(12):
+                        event = json.loads(server.stdout.readline())
+                        if event.get("event") != "stats" or not event["players"]:
+                            continue
+                        row = event["players"][0] if flag == "frozen" else event
+                        if row.get(flag) == expected:
+                            break
+                    else:
+                        raise AssertionError(command)
                 output = server.communicate("kick 1\n", timeout=5)[0]
                 assert "Removed P1" in output and server.returncode == 0
-    print("Ban, unban, status and removal passed", flush=True)
+    print("Ban, unban, freeze, unfreeze, lobby lock, skill and removal passed", flush=True)
 
 
 def invalid(options):
@@ -119,10 +147,16 @@ if __name__ == "__main__":
     parser.add_argument("game")
     parser.add_argument("--host", default="dist/openbhd-host")
     parser.add_argument("--peer", default="dist/test-peer")
+    parser.add_argument("--bot-peer", default="dist/bot-peer")
     parser.add_argument("--rate", type=int, choices=(32,40,64,125), default=40)
     parser.add_argument("--all-maps", action="store_true", help="Test the range and both campaigns")
     parser.add_argument("--all-arenas", action="store_true", help="Test every stock DM and TDM map")
     options = parser.parse_args()
+    bot_duel(options)
+    roster(options, "BH00", 2, bots=1)
+    roster(options, "TS01", 4, bots=2)
+    roster(options, "DMM_01H", 4, "dm", bots=3)
+    roster(options, "TDMM_01A", 4, "tdm", bots=2)
     for size in (2, 3, 4):
         versus(options, "dm", size, 2 if size == 2 else 1)
     versus(options, "tdm", 4, 2)

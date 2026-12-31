@@ -87,3 +87,7 @@ The process runs as UID 10001 with no Linux capabilities. Compose mounts the roo
 The [container workflow](.github/workflows/container.yml) builds on native AMD64 and ARM64 runners. Each runner exports a Zstandard-compressed OCI image and scans it with checksum-verified Trivy 0.77.0. A fixable high or critical vulnerability blocks publication. This check excludes findings with no available fix.
 
 After both scans pass, a separate job copies the scanned images by digest and creates a multi-platform index. Pushes to `master` update `dev`. A tag such as `v1.2.3` on a commit in master publishes `1.2.3`. Pull requests and manual runs only build and scan. Use a recent container runtime that supports OCI Zstandard layers.
+
+## Bot slots and sandbox
+
+`PLAYERS=2 BOTS=1 SKILL=2 MODE=dm MISSION=BH00 docker compose up` runs a practice match when `GAME_DIR` is set. The player count includes bots. Set `OPENBHD_SANDBOX=required` for a fail-closed native host or `OPENBHD_SANDBOX=report` to inspect support. Keep the game port bound to loopback for local testing.

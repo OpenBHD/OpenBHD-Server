@@ -1,0 +1,13 @@
+[Unit]
+Description=Restart an active OpenBHD instance (%i)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl try-restart openbhd-server@%i.service
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX

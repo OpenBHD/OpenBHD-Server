@@ -1,0 +1,46 @@
+[Unit]
+Description=OpenBHD dedicated server (%i)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+ConditionFileIsExecutable=/opt/openbhd-server/dist/openbhd-host
+ConditionPathIsDirectory=/srv/openbhd/game
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=openbhd-server/%i
+StateDirectoryMode=0700
+WorkingDirectory=/opt/openbhd-server
+EnvironmentFile=/etc/openbhd-server/%i.conf
+ExecStart=/usr/bin/python3 -Bsu server.py --headless --state ${STATE_DIRECTORY} --game /srv/openbhd/game --bind ${BIND} --port ${PORT} --mode ${MODE} --players ${PLAYERS} --bots ${BOTS} --skill ${SKILL} --rate ${RATE} --rotation ${ROTATION} --frag-limit ${FRAGS} --time-limit ${MINUTES}
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target
