@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!LICENSE
+!server.py
+!control.py
+!host/
+host/**
+!host/build.sh
+!host/main.cpp
+!host/admin.hpp

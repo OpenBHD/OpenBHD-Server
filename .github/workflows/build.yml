@@ -1,0 +1,55 @@
+name: Build and test
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          disable-sudo-and-containers: true
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443 api.github.com:443 uploads.github.com:443
+            codeload.github.com:443 objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443 *.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443 pypi.org:443 files.pythonhosted.org:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OpenBHD/OpenBHD
+          ref: 0aeaba6e25e69f28085af1257bf27ef7ba5e3a0f
+          path: engine
+          persist-credentials: false
+      - run: python3 -B test_control.py
+      - run: sh host/build.sh engine
+      - run: g++ -std=c++17 -pthread -Iengine/native host/policy_test.cpp -o dist/policy_test
+      - run: dist/policy_test
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OpenBHD/OpenBHD
+          ref: 0aeaba6e25e69f28085af1257bf27ef7ba5e3a0f
+          path: engine
+          persist-credentials: false
+      - run: python -B test_control.py
+      - shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
+          call host\build.cmd engine || exit /b 1

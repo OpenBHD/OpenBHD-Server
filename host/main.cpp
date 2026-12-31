@@ -1,0 +1,72 @@
+#include "admin.hpp"
+
+namespace host {
+void stats(const Match &game, const Policy &policy, double seconds, double tps) {
+    std::cout << "{\"event\":\"stats\",\"state\":\"" << (game.tick ? "playing" : "lobby")
+              << "\",\"tick\":" << game.tick << ",\"seconds\":" << seconds
+              << ",\"tps\":" << tps << ",\"rejected\":" << policy.rejected << ",\"players\":[";
+    for (unsigned i = 0; i < game.connected; ++i) {
+        const auto &s = game.players[i];
+        if (i) std::cout << ',';
+        std::cout << "{\"id\":" << i + 1 << ",\"ip\":\"" << policy.addresses[i]
+                  << "\",\"health\":" << s.player.health << ",\"ammo\":" << s.rifle.magazine << '}';
+    }
+    std::cout << "]}" << std::endl;
+}
+
+void serve(Match &game, Policy &policy, const bhd::Terrain &terrain) {
+    Console console;
+    double seconds = 0, tps = 0;
+    unsigned lastTick = 0;
+    auto last = Clock::now(), report = last;
+    log("Listening on " + policy.bindIp + ":" + std::to_string(game.port));
+    stats(game, policy, seconds, tps);
+    for (;;) {
+        auto line = console.command();
+        if (!line.empty() && line != "status" && !control(line, policy, game)) break;
+        auto now = Clock::now();
+        auto old = game.connected;
+        bool fired = false;
+        if (!game.tick && old && now - policy.lastJoin > std::chrono::minutes(5))
+            throw std::runtime_error("Lobby timed out");
+        if (game.update(terrain, std::chrono::duration<double>(now - last).count(), {}, fired))
+            seconds += game.frameSeconds;
+        last = now;
+        double interval = std::chrono::duration<double>(now - report).count();
+        if (interval >= 1) {
+            tps = (game.tick - lastTick) / interval;
+            lastTick = game.tick;
+            report = now;
+        }
+        if (interval >= 1 || line == "status" || old != game.connected)
+            stats(game, policy, seconds, tps);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    log("Session stopped");
+}
+} // namespace host
+
+int main(int argc, char **argv) try {
+    using namespace host;
+    require(argc >= 5, "Usage: openbhd-host GAME CODE PLAYERS PORT [--revive] [--bind IP] [--bans FILE]");
+    Policy policy;
+    std::filesystem::path root = argv[1], bans;
+    std::vector<std::filesystem::path> args{argv[2], argv[3], argv[4]};
+    for (int i = 5; i < argc; ++i) {
+        std::string flag = argv[i];
+        if (flag == "--bind" && i + 1 < argc) policy.bindIp = argv[++i];
+        else if (flag == "--bans" && i + 1 < argc) bans = argv[++i];
+        else if (flag == "--revive") args.emplace_back(flag);
+        else throw std::runtime_error("Unknown or incomplete option");
+    }
+    require(!policy.bindIp.empty(), "Missing bind address");
+    Match game(root, true, args, false, &policy);
+    if (!bans.empty()) policy.load(bans);
+    auto terrain = bhd::loadTerrain(root, game.map);
+    game.begin(root, terrain);
+    serve(game, policy, terrain);
+    return 0;
+} catch (const std::exception &e) {
+    host::log(e.what());
+    return 1;
+}

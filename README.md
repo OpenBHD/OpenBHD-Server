@@ -1,0 +1,66 @@
+# OpenBHD Server
+
+A dedicated host and desktop console for two to four [OpenBHD](https://github.com/OpenBHD/OpenBHD) players. The host runs the simulation without taking a player slot. It reads your installed game data and accepts matching OpenBHD clients on a trusted network.
+
+[![Four clients connected to Marka Breakdown](screenshots/server.webp)](screenshots/server.webp)
+
+## Build
+
+Clone the engine and server side by side. Use Python 3.10 or later with Tk for the desktop console.
+
+```sh
+git clone https://github.com/OpenBHD/OpenBHD.git
+git clone https://github.com/OpenBHD/OpenBHD-Server.git
+cd OpenBHD-Server
+```
+
+**Windows** requires the x64 Native Tools Command Prompt with the Visual Studio C++ workload and Windows SDK.
+
+```bat
+host\build.cmd ..\OpenBHD
+py -3 server.py
+```
+
+**Linux** requires GCC, Make and Python. Install `python3-tk` for the console.
+
+```sh
+sh host/build.sh ../OpenBHD
+python3 server.py
+```
+
+## Host a game
+
+Choose the game folder, mission and player count. The default address accepts local clients only. For a LAN game, enter your computer's private IPv4 address and allow TCP 17480 from that network. Click **Start server**. All players join with the same client build and game data.
+
+```bat
+BHD64.exe --join "C:\Games\Delta Force Black Hawk Down" 192.168.1.50
+```
+
+Replace the address with the host address. The mission starts when every slot is filled. A disconnect or kick ends the session. Press **F6** to focus the command line. Type `help` for commands. Use the up and down keys to recall commands. IPv4 bans persist in `~/.openbhd-server/bans.txt`.
+
+For unattended use, see [Docker Compose](DOCKER.md) or run the host directly.
+
+```sh
+python3 server.py --headless --game "$GAME_DIR" --mission BH01 --players 2 --revive
+```
+
+## Remote administration
+
+RCON is off by default. OpenBHD uses its own token-authenticated line protocol on loopback. For remote use, forward TCP 17481 with SSH. Never expose the unencrypted control socket to the network. Source RCON clients are incompatible.
+
+Create a private key file outside the checkout. Run the last command in a second terminal.
+
+```sh
+umask 077
+python3 -c "import secrets; print(secrets.token_hex(32))" > "$HOME/.openbhd-key"
+python3 server.py --rcon-key "$HOME/.openbhd-key"
+python3 server.py --rcon-key "$HOME/.openbhd-key" --command status
+```
+
+Use `ssh -N -L 17481:127.0.0.1:17481 user@server` from another machine with a securely provisioned copy of the key. Commands include `players`, `kick 2`, `ban 192.168.1.70`, `bans`, `unban 192.168.1.70` and `stop`. The control channel accepts no shell commands.
+
+## Compatibility and testing
+
+[Host checks](host/README.md) cover input validation, action rate limits and short multiplayer simulations. The host owns movement, health and ammunition. These checks cannot detect every cheat. Game traffic is unauthenticated and unencrypted. Original 32-bit clients cannot join. Full campaign parity is still in progress.
+
+[MIT license](LICENSE) · [Security](SECURITY.md)

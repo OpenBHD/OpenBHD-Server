@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a crash, editor problem or difference from the original game.
+body:
+  - type: input
+    id: build
+    attributes:
+      label: Commit, operating system and compiler
+      description: Include the Wine version if applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the mission ID, settings and player count. Omit private paths and game files.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Expected and actual results
+      description: Where did the behavior first differ?
+    validations:
+      required: true
