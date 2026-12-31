@@ -1,0 +1,130 @@
+name: Server container
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  IMAGE: ghcr.io/openbhd/openbhd-server
+  DOCKER_BUILD_RECORD_UPLOAD: 'false'
+
+jobs:
+  scan:
+    name: Build and scan linux-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            platform: Linux-64bit
+            checksum: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: Linux-ARM64
+            checksum: fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          provenance: false
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=oci,dest=${{ runner.temp }}/${{ matrix.arch }}.tar,compression=zstd,compression-level=10,force-compression=true
+      - name: Verify Trivy and scan the exported image
+        env:
+          ARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
+          CHECKSUM: ${{ matrix.checksum }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --proto '=https' -o trivy.tar.gz \
+            "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_${PLATFORM}.tar.gz"
+          echo "$CHECKSUM  trivy.tar.gz" | sha256sum -c -
+          tar -xzf trivy.tar.gz trivy
+          mkdir layout
+          tar -xf "$ARCH.tar" -C layout
+          ./trivy image --input layout --scanners vuln --ignore-unfixed \
+            --severity HIGH,CRITICAL --exit-code 1 --no-progress --timeout 10m
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.event_name == 'push'
+        with:
+          name: oci-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.repository == 'OpenBHD/OpenBHD-Server'
+    needs: scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
+        with:
+          egress-policy: audit
+      - name: Select the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/heads/master ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"
+            echo "VERSION=dev" >> "$GITHUB_ENV"
+          else
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...master" --jq .status)
+            [[ "$status" == ahead || "$status" == identical ]]
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: oci-*
+          merge-multiple: true
+          path: images
+      - name: Install OCI transport
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y skopeo
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the scanned manifests without rebuilding
+        run: |
+          set -euo pipefail
+          sources=()
+          for arch in amd64 arm64; do
+            skopeo --override-arch "$arch" copy --preserve-digests --digestfile "$arch.digest" \
+              "oci-archive:images/$arch.tar" "docker://$IMAGE:sha-$GITHUB_SHA-$arch"
+            digest=$(cat "$arch.digest")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            sources+=("$IMAGE@$digest")
+          done
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"

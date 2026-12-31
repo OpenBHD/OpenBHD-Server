@@ -3,6 +3,7 @@
 !LICENSE
 !server.py
 !control.py
+!rotation.py
 !host/
 host/**
 !host/build.sh

@@ -1,9 +1,10 @@
 services:
   server:
+    image: ${SERVER_IMAGE:-ghcr.io/openbhd/openbhd-server:dev}
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["--players", "${PLAYERS:-2}", "--mission", "${MISSION:-BH01}"]
+    command: ["--players", "${PLAYERS:-2}", "--mission", "${MISSION:-BH01}", "--rotation", "${ROTATION:-}"]
     ports:
       - "${HOST_IP:-127.0.0.1}:${HOST_PORT:-17480}:17480/tcp"
     volumes:

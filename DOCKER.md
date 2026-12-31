@@ -1,6 +1,6 @@
 # Dedicated server container
 
-Build from the OpenBHD-Server checkout on a Linux x86-64 host with Docker Compose or Podman Compose. The image compiles the host against a [pinned OpenBHD revision](https://github.com/OpenBHD/OpenBHD/tree/0aeaba6e25e69f28085af1257bf27ef7ba5e3a0f). The build needs internet access. No game data goes into the image.
+Use Docker Compose or Podman Compose on Linux AMD64 or ARM64. Run commands from the OpenBHD-Server checkout. Match clients to the [engine revision used by this build](https://github.com/OpenBHD/OpenBHD/tree/801437f476d142fa765c99948012041cd065f79f). No game data goes into the image.
 
 ## Start a session
 
@@ -8,8 +8,16 @@ Set `GAME_DIR` to an absolute path readable by the container. A separate folder 
 
 ```sh
 export GAME_DIR="$HOME/Games/Delta Force Black Hawk Down"
-docker compose up --build -d
+docker compose pull server
+docker compose up --no-build -d
 docker compose logs -f server
+```
+
+The default image is `ghcr.io/openbhd/openbhd-server:dev`. Set `SERVER_IMAGE` before pulling to select a specific published version or digest. For a local build without registry access, use the following commands instead. The build still needs internet access for the compiler, runtime and pinned engine source.
+
+```sh
+export SERVER_IMAGE=localhost/openbhd-server:local
+docker compose up --build -d
 ```
 
 For Podman use `podman compose` in place of `docker compose`. The server starts BH01 with two slots. Connect matching OpenBHD clients to `127.0.0.1` on TCP port `17480`. Use `docker compose down` to stop. The named state volume preserves bans between sessions.
@@ -19,6 +27,8 @@ The default port is local to this machine. To accept players on a trusted LAN, s
 ```sh
 HOST_IP=192.168.1.50 HOST_PORT=17480 PLAYERS=4 MISSION=TS01 docker compose up -d
 ```
+
+Set `ROTATION=BH01,TS01` for a two-mission rotation. The first entry overrides `MISSION`. Leave `ROTATION` empty for one mission.
 
 Choose two, three or four players. The host waits for the selected roster. With rootless networking, several clients can appear under one translated IP. Check player addresses before applying an IP ban.
 
@@ -41,3 +51,9 @@ Use `--command help` to list commands. The listener stays on the container's loo
 ## Storage
 
 The process runs as UID 10001 with no Linux capabilities. Compose mounts the root filesystem and game directory read-only. Only the state volume and temporary storage are writable. If a mount is denied, check host permissions and SELinux labels on a separate copy of the game data. Avoid relabeling the installed game.
+
+## Image publication
+
+The [container workflow](.github/workflows/container.yml) builds on native AMD64 and ARM64 runners. Each runner exports a Zstandard-compressed OCI image and scans it with checksum-verified Trivy 0.77.0. A fixable high or critical vulnerability blocks publication. This check excludes findings with no available fix.
+
+After both scans pass, a separate job copies the scanned images by digest and creates a multi-platform index. Pushes to `master` update `dev`. A tag such as `v1.2.3` on a commit in master publishes `1.2.3`. Pull requests and manual runs only build and scan. Use a recent container runtime that supports OCI Zstandard layers.

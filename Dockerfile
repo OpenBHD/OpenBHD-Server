@@ -1,23 +1,24 @@
-FROM docker.io/library/debian:bookworm-slim@sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b AS base
+FROM docker.io/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS base
 
 FROM base AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl g++ make \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 RUN curl --fail --location --retry 3 --proto '=https' \
-    https://codeload.github.com/OpenBHD/OpenBHD/tar.gz/0aeaba6e25e69f28085af1257bf27ef7ba5e3a0f -o engine.tar.gz \
-    && echo '087076bbc6d67697390d3f53fe95b31417b11cff23943879f522eb102bcf78cb  engine.tar.gz' | sha256sum -c - \
+    https://codeload.github.com/OpenBHD/OpenBHD/tar.gz/801437f476d142fa765c99948012041cd065f79f -o engine.tar.gz \
+    && echo 'd5be06be4265e53b69c5ef81cb7c33d8dcf94f7c24c03020f5645aac312b1562  engine.tar.gz' | sha256sum -c - \
     && mkdir engine && tar -xzf engine.tar.gz --strip-components=1 -C engine && rm engine.tar.gz
 COPY host/build.sh host/main.cpp host/admin.hpp ./host/
 RUN sh host/build.sh /build/engine
 
 FROM base AS runtime
+LABEL org.opencontainers.image.source="https://github.com/OpenBHD/OpenBHD-Server" org.opencontainers.image.licenses="MIT"
 RUN apt-get update && apt-get install -y --no-install-recommends python3 libstdc++6 \
     && rm -rf /var/lib/apt/lists/* && install -d -o 10001 -g 10001 -m 0700 /state
 WORKDIR /opt/openbhd
 COPY --from=builder /build/dist/openbhd-host ./dist/openbhd-host
 COPY --from=builder /build/engine/LICENSE ./LICENSE.engine
-COPY LICENSE server.py control.py ./
+COPY LICENSE server.py control.py rotation.py ./
 ENV HOME=/state
 USER 10001:10001
 EXPOSE 17480/tcp
