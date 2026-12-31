@@ -5,8 +5,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 RUN curl --fail --location --retry 3 --proto '=https' \
-    https://codeload.github.com/OpenBHD/OpenBHD/tar.gz/a49f5a640d53103021601bb04faf0c5dbffd9e14 -o engine.tar.gz \
-    && echo 'f47be8fbdfcb05aa332cae534ed4cc8645b9de08cec2eeb86ca761393ad57a21  engine.tar.gz' | sha256sum -c - \
+    https://codeload.github.com/OpenBHD/OpenBHD/tar.gz/6d273572835ab00250c7c3a6092933d6fb161547 -o engine.tar.gz \
+    && echo '9f18b722742606fa5edf8d2876ef7692fce22ef075c5333f6243fde85de78810  engine.tar.gz' | sha256sum -c - \
     && mkdir engine && tar -xzf engine.tar.gz --strip-components=1 -C engine && rm engine.tar.gz
 COPY host/build.sh host/main.cpp host/admin.hpp host/sandbox.hpp host/bots.hpp ./host/
 RUN sh host/build.sh /build/engine

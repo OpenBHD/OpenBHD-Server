@@ -128,10 +128,10 @@ inline bool validIP(const std::string &ip) {
 struct Policy : HostPolicy {
     int skill = 2;
     bool locked = false;
-    std::array<bool, 4> frozen{};
-    std::array<unsigned, 4> violations{};
+    std::array<bool, maxPlayers> frozen{};
+    std::array<unsigned, maxPlayers> violations{};
 
-    std::array<std::string, 4> addresses;
+    std::array<std::string, maxPlayers> addresses;
     std::set<std::string> denied;
     unsigned rejected = 0;
     Clock::time_point lastJoin{};
@@ -140,7 +140,7 @@ struct Policy : HostPolicy {
         double credits = 24., taps = 12.;
         Clock::time_point lastWarning{};
     };
-    std::array<Budget, 4> budget;
+    std::array<Budget, maxPlayers> budget;
 
     void load(const std::filesystem::path &path) {
         std::ifstream file(path);
@@ -229,6 +229,16 @@ struct Policy : HostPolicy {
     }
 };
 
+// Decimal command arguments are at most two digits. Reject signs,
+// whitespace and noncanonical slot IDs before accessing roster state.
+inline bool rosterNumber(const std::string &text, unsigned &value) {
+    if (text.empty() || text.size() > 2 || (text.size() > 1 && text.front() == '0') ||
+        text.find_first_not_of("0123456789") != std::string::npos)
+        return false;
+    value = unsigned(std::stoi(text));
+    return value <= maxPlayers;
+}
+
 inline bool control(const std::string &line, Policy &policy, const Match &match) {
     if (line == "stop")
         return false;
@@ -242,19 +252,19 @@ inline bool control(const std::string &line, Policy &policy, const Match &match)
         log("Bot skill " + line.substr(6));
         return true;
     }
-    for (std::string op : {"freeze ", "unfreeze "}) {
-        if (line.size() == op.size() + 1 && line.compare(0, op.size(), op) == 0 && line.back() >= '1' &&
-            unsigned(line.back() - '1') < match.connected) {
-            bool value = op == "freeze ";
-            policy.frozen.at(line.back() - '1') = value;
-            log(std::string(value ? "Suspended inputs from P" : "Restored inputs from P") + line.back());
-            return true;
+    for (std::string op : {"freeze ", "unfreeze ", "kick "}) {
+        unsigned id = 0;
+        if (line.compare(0, op.size(), op) != 0 || !rosterNumber(line.substr(op.size()), id) ||
+            !id || id > match.connected)
+            continue;
+        if (op == "kick ") {
+            log("Removed P" + std::to_string(id) + ". Ending fixed roster session.");
+            return false;
         }
-    }
-    if (line.size() == 6 && line.substr(0, 5) == "kick " && line[5] >= '1' &&
-        unsigned(line[5] - '1') < match.connected) {
-        log("Removed P" + line.substr(5) + ". Ending fixed roster session.");
-        return false;
+        bool value = op == "freeze ";
+        policy.frozen.at(id - 1) = value;
+        log(std::string(value ? "Suspended inputs from P" : "Restored inputs from P") + std::to_string(id));
+        return true;
     }
     if (line.find("ban ") == 0 || line.find("unban ") == 0) {
         auto ip = line.substr(line.find(' ') + 1);

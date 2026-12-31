@@ -185,7 +185,7 @@ struct Bot {
 };
 
 struct Dedicated final : Policy {
-    std::array<Bot, 4> controllers{};
+    std::array<Bot, maxPlayers> controllers{};
     Input bot(const Match &game, const Terrain &terrain, unsigned i, double dt) override {
         return controllers.at(i).think(game, terrain, i, dt, skill);
     }

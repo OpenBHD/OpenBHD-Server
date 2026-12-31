@@ -1,6 +1,6 @@
 # Dedicated multiplayer host
 
-Use the same [OpenBHD](https://github.com/OpenBHD/OpenBHD) checkout for the server and each client. The dedicated host runs the shared simulation and leaves all two to four player slots free. The first client controls the lead slot. Clients built before dedicated hosting was added will reject the new lobby option.
+Use the same [OpenBHD](https://github.com/OpenBHD/OpenBHD) checkout for the server and each client. The dedicated host leaves every player slot available. Deathmatch supports 2 to 32 players. Team deathmatch supports even rosters from 4 to 32. Campaign co-op retains its 2 to 4 player limit. The first client controls the lead slot. Clients built before dedicated hosting was added will reject the new lobby option.
 
 ## Build and run
 
@@ -21,7 +21,7 @@ dist\openbhd-host.exe "C:\Games\Delta Force Black Hawk Down" BH01 3 17480 --revi
 For team deathmatch the native host uses BH00 as its base and loads the selected map from the game archives.
 
 ```sh
-dist/openbhd-host "$GAME_DIR" BH00 4 17480 --mode tdm --arena TDMM_01A --frag-limit 20 --time-limit 15
+dist/openbhd-host "$GAME_DIR" BH00 32 17480 --mode tdm --arena TDMM_01A --frag-limit 20 --time-limit 15
 ```
 
 The default bind address is loopback. For LAN play append `--bind 192.168.1.45` using your server's private address. Allow TCP port 17480 only from trusted clients. Every player starts the matching client with
@@ -48,6 +48,8 @@ Pass `--bans FILE` to seed the ban list from a text file containing one IPv4 add
 
 ## Network limits
 
+Use current clients for rosters above four. Input packets and small sessions retain the original 320-byte size. At 32 players, the server sends each client a 2,328-byte frame per simulation tick. At 64 ticks per second, that requires about 38 Mbit/s of outbound capacity before TCP overhead. The slowest peer can delay the whole match.
+
 The host operates one match at a time. It accepts one valid control packet per player per tick, checks movement ranges and rejects out-of-order inputs. It calculates elapsed time, health, ammunition, movement and revives itself. Each player has a budget of 24 discrete actions that refills at 20 per second. Movement and held fire use separate continuous controls.
 
 Bans identify addresses, which can be shared by multiple players. The transport has no authentication or encryption. The server cannot detect aim assistance. A disconnect or invalid packet can end the entire match. Keep the game port on a trusted LAN. Retail multiplayer uses a different protocol.
@@ -68,6 +70,10 @@ The Linux integration suite needs both campaigns. It uses the engine's QA client
 BUILD_PEER=1 sh host/build.sh ../OpenBHD
 python3 -B host/test.py "/games/Delta Force Black Hawk Down"
 ```
+
+Use `--large` to run just the extended roster tests. They exercise slot 32 administration, launch up to 32 simultaneous native client processes and compare final player states on two arenas. The same maps also run with 31 bots and a single client. Two practice rounds verify kills, respawning and the winner with 32 clients.
+
+On Linux x64, 32 local QA processes agreed after 90 ticks on DMM_01H and TDMM_01A. A rootless Podman host completed the 32-player team practice round at tick 225. The Windows host running under Wine also completed the DMM_01H opening with 32 Linux clients. These checks use scripted controls over loopback. They do not measure internet latency or full matches with human players.
 
 Use `--all-maps` to run 84 sessions across the range and both campaigns. Each session checks the first 90 simulation ticks.
 

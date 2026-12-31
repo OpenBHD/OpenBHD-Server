@@ -99,12 +99,13 @@ int main(int argc, char **argv) try {
             policy.bindIp = argv[++i];
         else if ((flag == "--bots" || flag == "--skill") && i + 1 < argc) {
             std::string value = argv[++i];
-            require(value.size() == 1 && value[0] >= (flag == "--bots" ? '0' : '1') && value[0] <= '3',
+            unsigned n = 0;
+            require(rosterNumber(value, n) && (flag == "--bots" ? n < maxPlayers : n >= 1 && n <= 3),
                     "Invalid bot count or skill");
             if (flag == "--bots")
-                policy.bots = unsigned(value[0] - '0');
+                policy.bots = n;
             else
-                policy.skill = value[0] - '0';
+                policy.skill = n;
         } else if (flag == "--bans" && i + 1 < argc)
             bans = argv[++i];
         else if ((flag == "--map" || flag == "--mode" || flag == "--frag-limit" ||

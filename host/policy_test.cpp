@@ -49,6 +49,28 @@ int main() try {
     movement.help = true;
     policy.filter(0, movement);
     require(!movement.f && !movement.held && !movement.help, "Frozen player still has controls");
+    unsigned slot = 0;
+    require(rosterNumber("32", slot) && slot == maxPlayers && !rosterNumber("33", slot) &&
+                !rosterNumber("3:", slot) && !rosterNumber("01", slot),
+            "Invalid player ID handling");
+    require(policy.admit(31, "192.0.2.6"), "Last slot unavailable");
+    policy.frozen[31] = true;
+    movement.f = 1;
+    policy.filter(31, movement);
+    require(!movement.f && !policy.frozen[30], "Last slot freeze failed");
+    Arena dm;
+    dm.mode = 1;
+    dm.frags[31] = 10;
+    dm.score(maxPlayers);
+    require(dm.finished && dm.winner == 32, "Last slot deathmatch win not recorded");
+    Arena tdm;
+    tdm.mode = 2;
+    tdm.remaining = 60;
+    tdm.frags[1] = 5;
+    tdm.frags[31] = 5;
+    tdm.frags[30] = 9;
+    tdm.score(maxPlayers);
+    require(tdm.finished && tdm.winner == 2, "Last slot team score not counted");
     policy.locked = true;
     require(!policy.admit(3, "192.0.2.5"), "Locked lobby accepted a guest");
     return 0;

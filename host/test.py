@@ -7,6 +7,7 @@ import socket
 import struct
 import subprocess
 import tempfile
+import threading
 
 
 @contextmanager
@@ -31,12 +32,33 @@ def session(options, mission, size, *flags):
                 server.kill()
 
 
+def capture(server):
+    # A 32-player lobby can fill the output pipe before the first
+    # simulation tick. Drain stats while the QA clients are running.
+    events = []
+
+    def collect():
+        events.extend(server.stdout)
+
+    reader = threading.Thread(target=collect, daemon=True)
+    reader.start()
+
+    def finish():
+        server.wait(timeout=10)
+        reader.join(timeout=5)
+        assert not reader.is_alive()
+        return [json.loads(line) for line in events]
+
+    return finish
+
+
 def roster(options, mission, size, mode="coop", bots=0):
     code = mission if mode == "coop" else "BH00"
     flags = ["--revive"] if mode == "coop" else ["--mode", mode, "--arena", mission]
     flags.extend(("--rate", str(options.rate), "--bots", str(bots)))
     with session(options, code, size, *flags) as (server, port), ExitStack() as stack:
         cmd = [options.peer, options.game, "join", "127.0.0.1", str(port)]
+        finish = capture(server)
         clients = [stack.enter_context(subprocess.Popen(cmd, text=True, stdout=subprocess.PIPE))
                    for _ in range(size - bots)]
         for client in clients:
@@ -50,13 +72,15 @@ def roster(options, mission, size, mode="coop", bots=0):
             results.append(lines[-1])
         assert slots == set(range(size - bots)), slots
         assert len(set(results)) == 1 and results[0].upper().startswith(f"{mission} {size} 90 "), results
-        events = [json.loads(line) for line in server.communicate(timeout=10)[0].splitlines()]
+        events = finish()
         assert any(e.get("state") == "playing" and e["tick"] == 1 and
                    e["rate"] == options.rate and len(e["players"]) == size for e in events)
         assert any(e.get("tick") == 90 and e["mode"] == mode and
                    (mode == "coop" or e["arena"].upper() == mission) for e in events)
+        report = next(e for e in events if e.get("tick") == 90)
+        assert [p["id"] for p in report["players"]] == list(range(1, size + 1))
+        assert [p["team"] for p in report["players"]] == ([1, 2] * (size // 2) if mode == "tdm" else [0] * size)
         if bots:
-            report = next(e for e in events if e.get("tick") == 90)
             assert [p["id"] for p in report["players"] if p["bot"]] == list(range(size-bots+1, size+1))
         print(mission, size - bots, "clients and", bots, "bots agreed after 90 ticks", flush=True)
 
@@ -66,6 +90,7 @@ def versus(options, mode, size, limit):
              "--rate", str(options.rate))
     with session(options, "BH00", size, *flags) as (server, port), ExitStack() as stack:
         cmd = [options.peer, options.game, "join", "127.0.0.1", str(port)]
+        finish = capture(server)
         clients = [stack.enter_context(subprocess.Popen(cmd, text=True, stdout=subprocess.PIPE))
                    for _ in range(size)]
         for client in clients:
@@ -74,14 +99,14 @@ def versus(options, mode, size, limit):
         for client in clients:
             lines = client.communicate(timeout=65)[0].splitlines()
             assert client.returncode == 0 and lines[-1] == expected, lines
-        events = [json.loads(line) for line in server.communicate(timeout=10)[0].splitlines()]
+        events = finish()
         last = [event for event in events if event["event"] == "stats"][-1]
         assert server.returncode == 0 and last["mode"] == mode
         assert last["result"] == "win" and last["winner"] == 1
         assert last["frag_limit"] == limit and 0 < last["remaining_seconds"] < 60
         players = last["players"]
         assert len(players) == size and players[0]["frags"] == players[1]["deaths"] == limit
-        assert [p["team"] for p in players] == ([1, 2, 1, 2] if mode == "tdm" else [0] * size)
+        assert [p["team"] for p in players] == ([1, 2] * (size // 2) if mode == "tdm" else [0] * size)
         print(mode, size, "players agreed at", limit, "frags", flush=True)
 
 
@@ -131,6 +156,31 @@ def controls(options):
     print("Ban, unban, freeze, unfreeze, lobby lock, skill and removal passed", flush=True)
 
 
+def full_lobby(options):
+    with session(options, "BH00", 32, "--mode", "tdm") as (server, port), ExitStack() as stack:
+        for i in range(32):
+            peer = stack.enter_context(socket.create_connection(("127.0.0.1", port), timeout=5))
+            hello = stack.enter_context(peer.makefile("rb")).read(320)
+            assert struct.unpack_from("<II", hello, 12) == (32, i)
+            while True:
+                event = json.loads(server.stdout.readline())
+                if len(event.get("players", [])) == i + 1:
+                    break
+        for command, expected in (("freeze 32", True), ("unfreeze 32", False)):
+            server.stdin.write(command + "\nstatus\n")
+            server.stdin.flush()
+            for _ in range(10):
+                event = json.loads(server.stdout.readline())
+                if event.get("event") == "stats" and event["players"][-1]["frozen"] == expected:
+                    assert not any(p["frozen"] for p in event["players"][:-1])
+                    break
+            else:
+                raise AssertionError(command)
+        output = server.communicate("kick 32\n", timeout=5)[0]
+        assert server.returncode == 0 and "Removed P32" in output
+    print("Full lobby, slot 32 suspension, release and removal passed", flush=True)
+
+
 def invalid(options):
     with session(options, "BH00", 2) as (server, port):
         with socket.create_connection(("127.0.0.1", port), timeout=5) as guest:
@@ -151,7 +201,16 @@ if __name__ == "__main__":
     parser.add_argument("--rate", type=int, choices=(32,40,64,125), default=40)
     parser.add_argument("--all-maps", action="store_true", help="Test the range and both campaigns")
     parser.add_argument("--all-arenas", action="store_true", help="Test every stock DM and TDM map")
+    parser.add_argument("--large", action="store_true", help="Run the extended arena roster suite only")
     options = parser.parse_args()
+    if options.large:
+        full_lobby(options)
+        for mode, code, small in (("dm", "DMM_01H", 5), ("tdm", "TDMM_01A", 6)):
+            versus(options, mode, 32, 2)
+            roster(options, code, 32, mode)
+            roster(options, code, small, mode)
+            roster(options, code, 32, mode, bots=31)
+        raise SystemExit(0)
     bot_duel(options)
     roster(options, "BH00", 2, bots=1)
     roster(options, "TS01", 4, bots=2)
