@@ -15,7 +15,7 @@ A dedicated host and desktop console for up to 32 [OpenBHD](https://github.com/O
 - Run headless with optional loopback RCON, systemd, Docker Compose or [Pterodactyl](https://github.com/OpenBHD/OpenBHD-Pterodactyl).
 - Validate player input and enforce action limits on the host. Use a private network with matching clients.
 
-[Contribute](CONTRIBUTING.md) · [Crash reports](CRASHES.md) · [Report a security issue](SECURITY.md)
+[Server directory proposal](DIRECTORY.md) · [Contribute](CONTRIBUTING.md) · [Crash reports](CRASHES.md) · [Report a security issue](SECURITY.md)
 
 ## Docker and nightly builds
 
