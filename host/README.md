@@ -62,3 +62,5 @@ The Linux integration suite needs both campaigns. It uses the engine's QA client
 BUILD_PEER=1 sh host/build.sh ../OpenBHD
 python3 -B host/test.py "/games/Delta Force Black Hawk Down"
 ```
+
+Use `--all-maps` to run 84 sessions across the range and both campaigns. Each session checks the first 90 simulation ticks.

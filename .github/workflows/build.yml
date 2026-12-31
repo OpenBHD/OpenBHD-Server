@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OpenBHD/OpenBHD
-          ref: 0aeaba6e25e69f28085af1257bf27ef7ba5e3a0f
+          ref: f6a446c90c658016037943e3793a734afc3ab3f3
           path: engine
           persist-credentials: false
       - run: python3 -B test_control.py
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OpenBHD/OpenBHD
-          ref: 0aeaba6e25e69f28085af1257bf27ef7ba5e3a0f
+          ref: f6a446c90c658016037943e3793a734afc3ab3f3
           path: engine
           persist-credentials: false
       - run: python -B test_control.py

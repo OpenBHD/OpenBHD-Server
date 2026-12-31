@@ -89,9 +89,14 @@ if __name__ == "__main__":
     parser.add_argument("game")
     parser.add_argument("--host", default="dist/openbhd-host")
     parser.add_argument("--peer", default="dist/test-peer")
+    parser.add_argument("--all-maps", action="store_true", help="Test the range and both campaigns")
     options = parser.parse_args()
     controls(options)
     invalid(options)
-    for mission in ("BH00", "TS01"):
+    maps = ["BH00", "TS01"]
+    if options.all_maps:
+        maps = [f"BH{i:02}" for i in (0, 1, 2, 3, 4, 6, 8, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20)]
+        maps.extend(f"TS{i:02}" for i in range(1, 12))
+    for mission in maps:
         for size in range(2, 5):
             roster(options, mission, size)
