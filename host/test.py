@@ -48,7 +48,9 @@ def roster(options, mission, size):
         assert slots == set(range(size)), slots
         assert len(set(results)) == 1 and results[0].startswith(f"{mission} {size} 90 "), results
         events = [json.loads(line) for line in server.communicate(timeout=10)[0].splitlines()]
-        assert any(e.get("state") == "playing" and len(e["players"]) == size for e in events)
+        assert any(e.get("state") == "playing" and e["tick"] == 1 and
+                   e["rate"] == options.rate and len(e["players"]) == size for e in events)
+        assert any(e.get("tick") == 90 for e in events)
         print(mission, size, "players agreed after 90 ticks", flush=True)
 
 

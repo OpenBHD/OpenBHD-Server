@@ -34,7 +34,15 @@ void serve(Match &game, Policy &policy, const bhd::Terrain &terrain) {
         bool fired = false;
         if (!game.tick && old && now - policy.lastJoin > std::chrono::minutes(5))
             throw std::runtime_error("Lobby timed out");
-        if (game.update(terrain, std::chrono::duration<double>(now - last).count(), {}, fired))
+        auto previous = game.players[0].scene.missionEvents().result;
+        bool advanced = false;
+        try {
+            advanced = game.update(terrain, std::chrono::duration<double>(now - last).count(), {}, fired);
+        } catch (const std::exception &) {
+            if (game.tick) stats(game, policy, seconds, tps);
+            throw;
+        }
+        if (advanced)
             seconds += game.frameSeconds;
         last = now;
         double interval = std::chrono::duration<double>(now - report).count();
@@ -43,10 +51,12 @@ void serve(Match &game, Policy &policy, const bhd::Terrain &terrain) {
             lastTick = game.tick;
             report = now;
         }
-        if (interval >= 1 || line == "status" || old != game.connected)
+        if (interval >= 1 || line == "status" || old != game.connected ||
+            (advanced && game.tick == 1) || previous != game.players[0].scene.missionEvents().result)
             stats(game, policy, seconds, tps);
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
+    stats(game, policy, seconds, tps);
     log("Session stopped");
 }
 } // namespace host

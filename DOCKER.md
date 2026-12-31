@@ -1,6 +1,6 @@
 # Dedicated server container
 
-Use Docker Compose or Podman Compose on Linux AMD64 or ARM64. Run commands from the OpenBHD-Server checkout. Match clients to the [engine revision used by this build](https://github.com/OpenBHD/OpenBHD/tree/801437f476d142fa765c99948012041cd065f79f). No game data goes into the image.
+Use rootless Docker Compose or rootless Podman Compose on Linux AMD64 or ARM64. Run commands from the OpenBHD-Server checkout. Match clients to the [engine revision used by this build](https://github.com/OpenBHD/OpenBHD/tree/2049c592f5d9d5f079480b99296b7f7bf4413827). No game data goes into the image.
 
 ## Start a session
 
@@ -13,7 +13,7 @@ docker compose up --no-build -d
 docker compose logs -f server
 ```
 
-The default image is `ghcr.io/openbhd/openbhd-server:dev`. Set `SERVER_IMAGE` before pulling to select a specific published version or digest. For a local build without registry access, use the following commands instead. The build still needs internet access for the compiler, runtime and pinned engine source.
+The package currently requires registry access. If you cannot pull it, use the local build below. The default image is `ghcr.io/openbhd/openbhd-server:dev`. Set `SERVER_IMAGE` before pulling to select a specific published version or digest. For a local build without registry access, use the following commands instead. The build still needs internet access for the compiler, runtime and pinned engine source.
 
 ```sh
 export SERVER_IMAGE=localhost/openbhd-server:local

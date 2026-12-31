@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OpenBHD/OpenBHD
-          ref: 801437f476d142fa765c99948012041cd065f79f
+          ref: 2049c592f5d9d5f079480b99296b7f7bf4413827
           path: engine
           persist-credentials: false
       - run: python3 -B -m unittest test_control test_rotation
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OpenBHD/OpenBHD
-          ref: 801437f476d142fa765c99948012041cd065f79f
+          ref: 2049c592f5d9d5f079480b99296b7f7bf4413827
           path: engine
           persist-credentials: false
       - run: python -B -m unittest test_control test_rotation
