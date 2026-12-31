@@ -41,6 +41,12 @@ cxx="${CXX:-g++}"
 if grep -aFq 'sentry.io' "$tmp/off"; then exit 1; fi
 OPENBHD_CRASH_REPORTS=0 "$tmp/probe"
 test ! -e "$XDG_STATE_HOME"
+mkdir "$tmp/other"
+ln -s "$tmp/other" "$tmp/redirect"
+XDG_STATE_HOME="$tmp/redirect/state" "$tmp/probe"
+XDG_STATE_HOME="$tmp/other/../escape" "$tmp/probe"
+test ! -e "$tmp/other/state"
+test ! -e "$tmp/escape"
 status=0
 "$tmp/probe" fault || status=$?
 test "$status" = 134

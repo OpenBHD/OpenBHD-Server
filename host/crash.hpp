@@ -180,14 +180,28 @@ inline void arm() {
         base = std::filesystem::path(home) / ".local/state";
     if (base.empty() || base == "/")
         return;
-    std::error_code ec;
-    auto path = base / "OpenBHD";
-    std::filesystem::create_directories(path, ec);
-    if (ec)
-        return;
-    int dir = open(path.c_str(), O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW | O_RDONLY);
+    // Walk from a pinned root. Never follow a redirected state component.
+    for (const auto &part : base)
+        if (part == ".." || part == ".")
+            return;
+    constexpr int flags = O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW | O_PATH;
+    int dir = open("/", flags);
     if (dir < 0)
         return;
+    for (const auto &part : base.relative_path() / "OpenBHD") {
+        if (part.empty() || part.has_parent_path() || part == "." || part == "..") {
+            close(dir);
+            return;
+        }
+        int child = openat(dir, part.c_str(), flags);
+        if (child < 0 && errno == ENOENT &&
+            (!mkdirat(dir, part.c_str(), 0700) || errno == EEXIST))
+            child = openat(dir, part.c_str(), flags);
+        close(dir);
+        if (child < 0)
+            return;
+        dir = child;
+    }
     struct stat info{};
     if (!fstat(dir, &info) && info.st_uid == geteuid() && !(info.st_mode & 0022))
         marker =
