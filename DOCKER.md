@@ -1,6 +1,6 @@
 # Dedicated server container
 
-Use rootless Docker Compose or rootless Podman Compose on Linux AMD64 or ARM64. Run commands from the OpenBHD-Server checkout. Match clients to the [engine revision used by this build](https://github.com/OpenBHD/OpenBHD/tree/2049c592f5d9d5f079480b99296b7f7bf4413827). No game data goes into the image.
+Use rootless Docker Compose or rootless Podman Compose on Linux AMD64 or ARM64. Run commands from the OpenBHD-Server checkout. Match clients to the [engine revision used by this build](https://github.com/OpenBHD/OpenBHD/tree/ff2be3b2c79928a962fb4ca45020adca99428415). No game data goes into the image.
 
 ## Start a session
 
