@@ -2,8 +2,13 @@
 
 namespace host {
 void stats(const Match &game, const Policy &policy, double seconds, double tps) {
+    const auto result = game.players[0].scene.missionEvents().result;
+    using Result = bhd::EventRuntime::Result;
+    const char *outcome = result == Result::BlueWin ? "victory" :
+                          result == Result::RedWin ? "defeat" : "pending";
     std::cout << "{\"event\":\"stats\",\"state\":\"" << (game.tick ? "playing" : "lobby")
-              << "\",\"tick\":" << game.tick << ",\"seconds\":" << seconds
+              << "\",\"result\":\"" << outcome << "\",\"rate\":" << policy.rate
+              << ",\"tick\":" << game.tick << ",\"seconds\":" << seconds
               << ",\"tps\":" << tps << ",\"rejected\":" << policy.rejected << ",\"players\":[";
     for (unsigned i = 0; i < game.connected; ++i) {
         const auto &s = game.players[i];
@@ -48,7 +53,7 @@ void serve(Match &game, Policy &policy, const bhd::Terrain &terrain) {
 
 int main(int argc, char **argv) try {
     using namespace host;
-    require(argc >= 5, "Usage: openbhd-host GAME CODE PLAYERS PORT [--revive] [--bind IP] [--bans FILE]");
+    require(argc >= 5, "Usage: openbhd-host GAME CODE PLAYERS PORT [--revive] [--bind IP] [--bans FILE] [--map FILE.bms] [--rate HZ]");
     Policy policy;
     std::filesystem::path root = argv[1], bans;
     std::vector<std::filesystem::path> args{argv[2], argv[3], argv[4]};
@@ -56,7 +61,14 @@ int main(int argc, char **argv) try {
         std::string flag = argv[i];
         if (flag == "--bind" && i + 1 < argc) policy.bindIp = argv[++i];
         else if (flag == "--bans" && i + 1 < argc) bans = argv[++i];
-        else if (flag == "--revive") args.emplace_back(flag);
+        else if (flag == "--map" && i + 1 < argc) {
+            args.emplace_back("--map");
+            args.emplace_back(argv[++i]);
+        } else if (flag == "--rate" && i + 1 < argc) {
+            std::string value = argv[++i];
+            require(value == "32" || value == "40" || value == "64" || value == "125", "Invalid send rate");
+            policy.rate = unsigned(std::stoi(value));
+        } else if (flag == "--revive") args.emplace_back(flag);
         else throw std::runtime_error("Unknown or incomplete option");
     }
     require(!policy.bindIp.empty(), "Missing bind address");

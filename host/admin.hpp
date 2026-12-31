@@ -7,6 +7,8 @@
 #include <thread>
 #ifdef _WIN32
 #include <conio.h>
+#include <atomic>
+#include <memory>
 #else
 #include <poll.h>
 #endif
@@ -29,18 +31,48 @@ class Console {
     std::string line;
     bool overflow = false;
     bool closed = false;
+#ifdef _WIN32
+    // A Unix pipe inherited by Wine may not support PeekNamedPipe.
+    // The process owns one console. Keep a blocked reader off the tick thread
+    // and give it ownership of its bounded queue until EOF or process exit.
+    struct Pipe {
+        unsigned char data[4096]{};
+        std::atomic<unsigned> head{0}, tail{0};
+        std::atomic<bool> stop{false};
+    };
+    std::shared_ptr<Pipe> pipe;
+    int redirected(HANDLE input) {
+        if (!pipe) {
+            pipe = std::make_shared<Pipe>();
+            std::thread([q = pipe, input] {
+                while (!q->stop) {
+                    unsigned pos = q->head.load();
+                    unsigned next = (pos + 1) % 4096;
+                    if (next == q->tail) {
+                        Sleep(5);
+                        continue;
+                    }
+                    DWORD count = 0;
+                    if (!ReadFile(input, &q->data[pos], 1, &count, nullptr) || !count) return;
+                    q->head = next;
+                }
+            }).detach();
+        }
+        unsigned pos = pipe->tail.load();
+        if (pos == pipe->head) return -1;
+        int value = pipe->data[pos];
+        pipe->tail = (pos + 1) % 4096;
+        return value;
+    }
+#endif
     int next() {
         if (closed) return -1;
 #ifdef _WIN32
         auto input = GetStdHandle(STD_INPUT_HANDLE);
-        DWORD pending = 0, count = 0;
-        if (GetFileType(input) == FILE_TYPE_CHAR)
+        DWORD mode;
+        if (GetConsoleMode(input, &mode))
             return _kbhit() ? _getche() : -1;
-        if (PeekNamedPipe(input, nullptr, 0, nullptr, &pending, nullptr)) {
-            if (!pending) return -1;
-            unsigned char c;
-            if (ReadFile(input, &c, 1, &count, nullptr) && count) return c;
-        }
+        return redirected(input);
 #else
         pollfd f{STDIN_FILENO, POLLIN, 0};
         if (poll(&f, 1, 0) <= 0) return -1;
@@ -51,6 +83,9 @@ class Console {
         return -1;
     }
   public:
+#ifdef _WIN32
+    ~Console() { if (pipe) pipe->stop = true; }
+#endif
     std::string command() {
         for (unsigned i = 0; i < 256; ++i) {
             int c = next();

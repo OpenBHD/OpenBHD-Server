@@ -32,7 +32,7 @@ def session(options, mission, size, *flags):
 
 
 def roster(options, mission, size):
-    with session(options, mission, size, "--revive") as (server, port), ExitStack() as stack:
+    with session(options, mission, size, "--revive", "--rate", str(options.rate)) as (server, port), ExitStack() as stack:
         cmd = [options.peer, options.game, "join", "127.0.0.1", str(port)]
         clients = [stack.enter_context(subprocess.Popen(cmd, text=True, stdout=subprocess.PIPE))
                    for _ in range(size)]
@@ -89,6 +89,7 @@ if __name__ == "__main__":
     parser.add_argument("game")
     parser.add_argument("--host", default="dist/openbhd-host")
     parser.add_argument("--peer", default="dist/test-peer")
+    parser.add_argument("--rate", type=int, choices=(32,40,64,125), default=40)
     parser.add_argument("--all-maps", action="store_true", help="Test the range and both campaigns")
     options = parser.parse_args()
     controls(options)
