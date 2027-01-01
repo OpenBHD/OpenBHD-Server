@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest a change to the client, editor or tools.
+description: Suggest a change to the dedicated server.
 body:
   - type: textarea
     id: need
